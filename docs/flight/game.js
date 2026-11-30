@@ -66,7 +66,8 @@ const host = new PartyHost({
     phones.set(id, p);
     const pl = S.players.find((x) => x.padId === id);
     if (pl) pl.gone = false;
-    pushPhone(id, true);
+    Lobby.render();
+    pushAllPhones(true);
   },
   onLeave: (id) => {
     const p = phones.get(id);
@@ -82,6 +83,7 @@ const host = new PartyHost({
       }, 20000);
     }
     Lobby.render();
+    pushAllPhones();
   },
   onMessage: (id, d) => onPhoneMessage(id, d),
 });
@@ -105,6 +107,8 @@ function onPhoneMessage(id, d) {
   } else if (d.k === 'in') {
     input.remote(id, d, p.name);
   } else if (d.k === 'cmd') {
+    // Nur das Chef-Handy (erstes verbundenes) darf Strecke, Runden und Start waehlen
+    if (id !== leaderPadId()) return;
     command(d.c, S.players.find((x) => x.padId === id));
   }
 }
@@ -131,6 +135,8 @@ function pushPhone(id, force) {
     place: k ? k.place : 0,
     stat: k ? phoneStat(k) : '',
     stamina: k ? Math.round(k.stamina * 10) / 10 : 1,
+    leader: id === leaderPadId(),
+    leaderName: leaderName(),
     item: k && k.item ? ITEMS[k.item].icon : '',
     itemName: k && k.item ? ITEMS[k.item].name : '',
     cd: S.phase === 'countdown' ? Math.ceil(S.countdown) : 0,
@@ -152,6 +158,18 @@ function buzz(pl, ms) {
 }
 
 // ---------------------------------------------------------------- Spieler
+let joinCounter = 0;
+// Wer am Handy Strecke und Modus waehlen darf: das zuerst verbundene Handy (der Laptop darf immer)
+function leaderPadId() {
+  let best = null;
+  for (const p of S.players) if (p.padId && !p.gone && (!best || p.joinN < best.joinN)) best = p;
+  return best ? best.padId : null;
+}
+function leaderName() {
+  const id = leaderPadId();
+  const pl = id && S.players.find((p) => p.padId === id);
+  return pl ? pl.name : '';
+}
 function freeSlot() {
   for (let i = 0; i < MAX_PLAYERS; i++) if (!S.players.some((p) => p.slot === i)) return i;
   return -1;
@@ -160,7 +178,7 @@ function addPlayer(dev, name, padId) {
   if (S.players.some((p) => p.dev === dev)) return null;
   const slot = freeSlot();
   if (slot < 0) return null;
-  const pl = { slot, dev, name, padId: padId || null, kite: null, gone: false };
+  const pl = { slot, dev, name, padId: padId || null, kite: null, gone: false, joinN: ++joinCounter };
   S.players.push(pl);
   S.players.sort((a, b) => a.slot - b.slot);
   SFX.join();
@@ -672,6 +690,7 @@ function checkRing(k) {
   buzz(k.pl, 40);
   if (k.passed === 1) {
     k.lapStart = S.time;
+    startRec(k);
     SFX.item();
     return;
   }
@@ -679,17 +698,19 @@ function checkRing(k) {
     k.itemTaken.clear(); // Power-Up-Ringe gibt es jede Runde neu
     const lapTime = S.time - k.lapStart;
     k.best = Math.min(k.best, lapTime);
+    const ghostMsg = lapDone(k, lapTime);
     k.lapStart = S.time;
+    startRec(k);
     if (k.passed - 1 >= S.laps * course.rings) {
       k.finished = true;
       k.finishTime = S.time;
       S.finishOrder.push(k);
-      say(k, S.finishOrder.length === 1 ? 'Gewonnen!' : 'Im Ziel! Platz ' + S.finishOrder.length, 5);
+      say(k, (S.kites.length === 1 ? 'Im Ziel!' : S.finishOrder.length === 1 ? 'Gewonnen!' : 'Im Ziel! Platz ' + S.finishOrder.length) + (ghostMsg ? '\n' + ghostMsg : ''), 5);
       SFX.finish();
       buzz(k.pl, 400);
       if (S.finishOrder.length === 1 && S.kites.length > 1) S.endTimer = 45;
     } else {
-      say(k, lapOf(k) === S.laps ? 'Letzte Runde!' : 'Runde ' + lapOf(k), 2);
+      say(k, (lapOf(k) === S.laps ? 'Letzte Runde!' : 'Runde ' + lapOf(k)) + (ghostMsg ? '\n' + ghostMsg : ''), 2.5);
       SFX.lap();
     }
   } else SFX.item();
@@ -974,7 +995,10 @@ function step(dt) {
     }
   } else if (S.phase === 'race') {
     S.time += dt;
-    for (const k of S.kites) flyKite(k, dt);
+    for (const k of S.kites) {
+      flyKite(k, dt);
+      recordGhost(k, dt);
+    }
     updateEffects(dt);
     updatePlaces();
     const done = S.kites.every((k) => k.finished);
@@ -1002,6 +1026,7 @@ function finishRace() {
   S.endTimer = 0;
   updatePlaces();
   for (const k of S.kites) k.finished = true;
+  for (const k of S.kites) k.rank = isFinite(k.best) ? addToBoard(course, k.pl.name, k.best) : -1;
   S.phase = 'results';
   Results.show();
   pushAllPhones(true);
@@ -1177,6 +1202,7 @@ function render(dt, t) {
     updateTrail(k.trails[1], k.mesh.localToWorld(tmpV2.set(3.3, 0.45, -0.15)), up, strength);
     k.tag.position.copy(k.pos).add(tmpV2.set(0, 2.6, 0));
   }
+  placeGhost(dt);
   renderer.setScissorTest(true);
   hctx.setTransform(devicePixelRatio, 0, 0, devicePixelRatio, 0, 0);
   hctx.clearRect(0, 0, W, H);
@@ -1247,6 +1273,11 @@ function drawHud(k, x, y, w, h, t) {
   c.fillStyle = '#d6e2ee';
   c.fillText('Runde ' + lapOf(k) + '/' + S.laps + '   Ring ' + ringOf(k) + '/' + course.rings, x + 28 * s, y + 48 * s);
   c.fillText(fmtTime(k.finished ? k.finishTime : S.time), x + 28 * s, y + 72 * s);
+  if (ghostGap != null && S.kites.length === 1) {
+    c.font = `700 ${16 * s}px system-ui, sans-serif`;
+    c.fillStyle = ghostGap <= 0 ? '#7dff9a' : '#ff9a7d';
+    c.fillText('👻 ' + (ghostGap <= 0 ? '-' : '+') + Math.abs(ghostGap).toFixed(1) + ' s', x + 140 * s, y + 72 * s);
+  }
   // Rechts oben: Platz
   if (S.kites.length > 1) {
     c.textAlign = 'right';
@@ -1389,8 +1420,12 @@ function drawHud(k, x, y, w, h, t) {
     c.fillStyle = '#fff';
     c.strokeStyle = 'rgba(0,0,0,0.55)';
     c.lineWidth = 6 * s;
-    c.strokeText(k.msg, x + w / 2, y + h * 0.28);
-    c.fillText(k.msg, x + w / 2, y + h * 0.28);
+    k.msg.split('\n').forEach((line, li) => {
+      if (li === 1) c.font = `700 ${24 * s}px system-ui, sans-serif`;
+      const ly = y + h * 0.28 + li * 40 * s;
+      c.strokeText(line, x + w / 2, ly);
+      c.fillText(line, x + w / 2, ly);
+    });
     c.globalAlpha = 1;
   }
   if (k.ringFlash > 0) {
@@ -1444,6 +1479,12 @@ function drawMinimap(cx, cy, r) {
   const r0 = course.ringList[0].pos;
   c.fillStyle = '#fff';
   c.fillRect(cx + r0.x * scale - 3, cy + r0.z * scale - 3, 6, 6);
+  if (ghostMesh && ghostMesh.visible) {
+    c.fillStyle = 'rgba(232,244,255,0.75)';
+    c.beginPath();
+    c.arc(cx + ghostMesh.position.x * scale, cy + ghostMesh.position.z * scale, 4, 0, Math.PI * 2);
+    c.fill();
+  }
   for (const k of S.kites) {
     c.fillStyle = COLORS[k.pl.slot].main;
     c.strokeStyle = '#000';
@@ -1498,6 +1539,154 @@ const Audio = {
 ['pointerdown', 'keydown'].forEach((e) => addEventListener(e, () => (Audio.unlocked = true)));
 
 // ---------------------------------------------------------------- Lobby & Ergebnis
+// ---------------------------------------------------------------- Bestzeiten und Geisterflieger
+const store = {
+  get(key, def) {
+    try {
+      const v = localStorage.getItem(key);
+      return v ? JSON.parse(v) : def;
+    } catch (e) {
+      return def;
+    }
+  },
+  set(key, v) {
+    try {
+      localStorage.setItem(key, JSON.stringify(v));
+      return true;
+    } catch (e) {
+      return false;
+    }
+  },
+};
+function boardOf(co) {
+  const b = store.get('flight.top.' + co.id, []);
+  return Array.isArray(b) ? b : [];
+}
+// Traegt eine Rundenzeit in die Bestenliste ein. Gibt den Platz (0 = Rekord) oder -1 zurueck
+function addToBoard(co, name, t) {
+  const entry = { n: name, t: Math.round(t * 100) / 100, d: Date.now() };
+  const b = boardOf(co);
+  b.push(entry);
+  b.sort((x, y) => x.t - y.t);
+  const top = b.slice(0, 5);
+  store.set('flight.top.' + co.id, top);
+  return top.indexOf(entry);
+}
+function renderBoard() {
+  const co = COURSES[S.courseIdx];
+  const el = document.getElementById('board');
+  const b = boardOf(co);
+  el.innerHTML = '';
+  if (!b.length) el.innerHTML = '<li class="none">Noch keine Zeiten. Flieg die erste Runde!</li>';
+  for (const e of b) {
+    const li = document.createElement('li');
+    li.innerHTML = '<span></span><b></b>';
+    li.firstChild.textContent = e.n;
+    li.lastChild.textContent = fmtTime(e.t);
+    el.appendChild(li);
+  }
+  const g = ghostOf(co);
+  document.getElementById('ghost-info').textContent = g ? '👻 Geist: ' + g.n + ', ' + fmtTime(g.t) + ' (fliegt mit, wenn du alleine spielst)' : '👻 Fliegst du alleine, merkt sich das Spiel deine beste Runde als Geist.';
+}
+
+const GHOST_DT = 0.1;
+const ghostCache = {};
+function ghostOf(co) {
+  if (!(co.id in ghostCache)) {
+    const g = store.get('flight.ghost.' + co.id, null);
+    ghostCache[co.id] = g && Array.isArray(g.f) && g.f.length >= 60 ? g : null;
+  }
+  return ghostCache[co.id];
+}
+function startRec(k) {
+  k.rec = [];
+  k.recAcc = GHOST_DT;
+}
+function recordGhost(k, dt) {
+  if (!k.rec || k.finished) return;
+  k.recAcc += dt;
+  while (k.recAcc >= GHOST_DT) {
+    k.recAcc -= GHOST_DT;
+    const r1 = (v) => Math.round(v * 10) / 10, r2 = (v) => Math.round(v * 100) / 100;
+    k.rec.push(r1(k.pos.x), r1(k.pos.y), r1(k.pos.z), r2(k.yaw), r2(k.pitch), r2(k.roll));
+  }
+}
+// Runde fertig: Geist speichern, wenn sie schneller war. Gibt eine kurze Meldung fuer Einzelspieler zurueck
+function lapDone(k, lapTime) {
+  const old = ghostOf(course);
+  let msg = '';
+  if (S.kites.length === 1 && old) {
+    const d = lapTime - old.t;
+    msg = d < 0 ? '👻 ' + (-d).toFixed(2) + ' s schneller als dein Geist!' : '👻 ' + d.toFixed(2) + ' s langsamer als dein Geist';
+  }
+  if (k.rec && k.rec.length >= 60 && (!old || lapTime < old.t)) {
+    const g = { t: Math.round(lapTime * 100) / 100, n: k.pl.name, f: k.rec };
+    if (store.set('flight.ghost.' + course.id, g)) ghostCache[course.id] = g;
+    else ghostCache[course.id] = g; // auch ohne Speicher fuer diese Sitzung merken
+    if (S.kites.length === 1 && old) msg = '👻 Neue Bestzeit! ' + (old.t - lapTime).toFixed(2) + ' s schneller';
+  }
+  return msg;
+}
+let ghostMesh = null, ghostTag = null, ghostGap = null;
+function makeGhostMesh() {
+  const m = makeGlider('#bfefff');
+  ghostTag = makeNameTag('👻 Geist', '#dff6ff');
+  scene.add(ghostTag);
+  m.traverse((o) => {
+    if (!o.material) return;
+    const mats = Array.isArray(o.material) ? o.material : [o.material];
+    const clones = mats.map((mt) => {
+      const c = mt.clone();
+      c.transparent = true;
+      c.opacity = 0.5;
+      c.depthWrite = false;
+      return c;
+    });
+    o.material = Array.isArray(o.material) ? clones : clones[0];
+  });
+  m.visible = false;
+  scene.add(m);
+  return m;
+}
+function placeGhost(dt) {
+  const k = S.kites.length === 1 ? S.kites[0] : null;
+  const g = k && ghostOf(course);
+  ghostGap = null;
+  if (!k || !g || k.passed < 1 || k.finished || S.phase !== 'race') {
+    if (ghostMesh) ghostMesh.visible = ghostTag.visible = false;
+    return;
+  }
+  if (!ghostMesh) ghostMesh = makeGhostMesh();
+  const f = g.f;
+  const n = f.length / 6;
+  const x = (S.time - k.lapStart) / GHOST_DT;
+  const i = Math.floor(x);
+  // Abstand: wann war der Geist an meiner jetzigen Stelle?
+  let bj = -1, bd = Infinity;
+  for (let j = Math.max(0, i - 200); j < Math.min(n, i + 200); j++) {
+    const d = (f[j * 6] - k.pos.x) ** 2 + (f[j * 6 + 1] - k.pos.y) ** 2 + (f[j * 6 + 2] - k.pos.z) ** 2;
+    if (d < bd) {
+      bd = d;
+      bj = j;
+    }
+  }
+  if (bj >= 0 && bd < 150 * 150) ghostGap = x * GHOST_DT - bj * GHOST_DT;
+  if (i >= n - 1) {
+    ghostMesh.visible = ghostTag.visible = false;
+    return;
+  }
+  const t = x - i, a = i * 6, b = a + 6;
+  const ang = (p, q) => p + Math.atan2(Math.sin(q - p), Math.cos(q - p)) * t;
+  ghostMesh.visible = true;
+  const px = f[a] + (f[b] - f[a]) * t, py = f[a + 1] + (f[b + 1] - f[a + 1]) * t, pz = f[a + 2] + (f[b + 2] - f[a + 2]) * t;
+  const sp = Math.hypot(f[b] - f[a], f[b + 1] - f[a + 1], f[b + 2] - f[a + 2]) / GHOST_DT;
+  ghostMesh.position.set(px, py, pz);
+  ghostTag.visible = true;
+  ghostTag.position.set(px, py + 2.6, pz);
+  ghostMesh.rotation.set(ang(f[a + 4], f[b + 4]), ang(f[a + 3], f[b + 3]), ang(f[a + 5], f[b + 5]), 'YXZ');
+  animateGlider(ghostMesh, 0, 0, sp, dt);
+}
+
 const Lobby = {
   el: document.getElementById('lobby'),
   netStatus: '',
@@ -1543,7 +1732,8 @@ const Lobby = {
       div.style.setProperty('--c', COLORS[i].main);
       if (pl) {
         const kind = pl.dev.startsWith('pad:') ? 'Handy' : pl.dev.startsWith('gp') ? 'Gamepad' : 'Tastatur';
-        div.innerHTML = `<div class="wing-icon"></div><div><b></b><small>${kind}${pl.gone ? ' (getrennt)' : ''}</small></div>`;
+        const lead = pl.padId && pl.padId === leaderPadId();
+        div.innerHTML = `<div class="wing-icon"></div><div><b></b><small>${kind}${pl.gone ? ' (getrennt)' : ''}${lead ? ' 👑' : ''}</small></div>`;
         div.querySelector('b').textContent = pl.name;
       } else div.innerHTML = `<div class="wing-icon empty"></div><div><b>Frei</b><small>Spieler ${i + 1}</small></div>`;
       slots.appendChild(div);
@@ -1567,6 +1757,7 @@ const Lobby = {
       });
     }
     [...box.children].forEach((b, i) => b.classList.toggle('sel', i === S.courseIdx));
+    renderBoard();
     document.getElementById('laps').textContent = S.laps;
     const inv = document.getElementById('invert');
     inv.textContent = S.invert ? 'Hoch = sinken' : 'Hoch = steigen';
@@ -1676,7 +1867,8 @@ const Results = {
       const tr = document.createElement('tr');
       tr.style.setProperty('--c', COLORS[k.pl.slot].main);
       const done = S.finishOrder.includes(k);
-      tr.innerHTML = `<td>${k.place}.</td><td class="nm"></td><td>${done ? fmtTime(k.finishTime) : 'nicht im Ziel'}</td><td>${fmtTime(k.best)}</td>`;
+      const badge = k.rank === 0 ? ' <span class="rec">🏆 Rekord!</span>' : k.rank > 0 ? ` <span class="rk">Bestenliste ${k.rank + 1}.</span>` : '';
+      tr.innerHTML = `<td>${k.place}.</td><td class="nm"></td><td>${done ? fmtTime(k.finishTime) : 'nicht im Ziel'}</td><td>${isFinite(k.best) ? fmtTime(k.best) : '-'}${badge}</td>`;
       tr.querySelector('.nm').textContent = k.pl.name;
       tb.appendChild(tr);
     }
@@ -1694,4 +1886,4 @@ loadCourse();
 Lobby.render();
 Lobby.updateJoin();
 requestAnimationFrame(frame);
-window.__flight = { S, COURSES, world, startRace, addPlayer, input, step, DT, useItem, effects };
+window.__flight = { S, COURSES, world, startRace, addPlayer, input, step, DT, useItem, effects, leaderPadId, ghostOf, boardOf, onPhoneMessage, finishRace };

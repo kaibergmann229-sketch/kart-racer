@@ -62,6 +62,9 @@ Mit Gleitfluegeln durch leuchtende Ringe am Himmel, fuer bis zu 4 Spieler im Spl
   - Weltall: schwarzer Himmel, um Planeten herum, durch einen Planetenring und ein Asteroidenfeld (ca. 85 s)
   - Gletscher: um einen Eisberg herum, durch zwei Eistunnel und das Tor einer Eisburg (ca. 70 s)
   - Im Computer: winzig klein ueber das Motherboard, unter der Grafikkarte durch, zwischen dem Arbeitsspeicher (ca. 80 s)
+- Strecke und Runden waehlt der Laptop oder das zuerst verbundene Handy (👑). Die anderen Handys sehen nur die Auswahl.
+- Bestzeiten: Pro Strecke merkt sich der Laptop die 5 besten Runden (im Browser gespeichert).
+- Geisterflieger: Wer alleine fliegt, fliegt gegen einen durchsichtigen Geist seiner besten Runde. Oben links steht, wie viele Sekunden man vorne oder hinten liegt.
 - Power-Ups: Lila Ringe liegen auf Umwegen (lila Leuchtpunkte) bzw. in Hoehle und Schlucht an riskanten Stellen nah an Lava, Fluss oder Wand. Jeder lila Ring gibt einmal pro Runde ein zufaelliges Power-Up (wer hinten liegt, bekommt eher die starken):
   - ☄️ Kometenschub: sehr starker Schub fuer gut 2 Sekunden
   - ⛈️ Gewitterwolke: bleibt hinter dir in der Luft, wer durchfliegt, wird stark gebremst

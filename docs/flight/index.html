@@ -61,6 +61,15 @@
   #results td { padding: 10px; border-top: 1px solid var(--line); }
   #results td.nm { color: var(--c); font-weight: 700; text-align: left; }
   #results .row { justify-content: center; }
+  #board { margin: 0 0 6px; padding: 0 0 0 22px; text-align: left; font-size: 14px; }
+  #board li { padding: 3px 0; border-bottom: 1px solid var(--line); }
+  #board li span { display: inline-block; max-width: 140px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
+  #board li b { float: right; font-family: ui-monospace, Menlo, monospace; color: var(--accent); }
+  #board li:first-child b::before { content: '🏆 '; }
+  #board li.none { list-style: none; margin-left: -22px; color: #9fb0c2; border: none; }
+  #ghost-info { text-align: left; font-size: 12px; }
+  #results .rec { color: var(--accent); font-size: 14px; font-weight: 700; }
+  #results .rk { color: #9fb0c2; font-size: 13px; }
   #loading { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 22px; background: var(--bg); }
   @media (max-height: 800px) { #qr { width: 180px; height: 180px; } .card { padding: 18px 22px; } h3 { margin: 12px 0 8px; } .help { margin-top: 10px; } .row { margin-top: 12px; } }
   @media (max-width: 900px) { #lobby .card { grid-template-columns: 1fr; } #slots { grid-template-columns: repeat(2, 1fr); } .help { grid-template-columns: 1fr; } }
@@ -79,6 +88,9 @@
       <div id="join-url">...</div>
       <div class="muted" style="margin-top:6px">Raum <span id="room-code">....</span></div>
       <div id="net-status" class="muted" style="color:#ffb74d"></div>
+      <h3>Bestzeiten (beste Runde)</h3>
+      <ol id="board"></ol>
+      <div id="ghost-info" class="muted"></div>
     </div>
     <div>
       <h3>Spieler</h3>
@@ -96,7 +108,7 @@
         <button class="btn big" id="start">Abflug!</button>
       </div>
       <div class="help">
-        <div><b>Handy</b><br>Code scannen, quer halten, "Neigen" an. Kippen wie ein Lenkrad = Kurve, nach vorne = Sturzflug. Rechts flattern, links bremsen, lila Knopf = Power-Up.</div>
+        <div><b>Handy</b><br>Code scannen, quer halten, "Neigen" an. Kippen wie ein Lenkrad = Kurve, nach vorne = Sturzflug. Rechts flattern, links bremsen, lila Knopf = Power-Up. Strecke und Runden waehlt der Laptop oder das zuerst verbundene Handy (👑).</div>
         <div><b>Gamepad</b><br><kbd>A</kbd> mitmachen &middot; Stick fliegen &middot; <kbd>A</kbd>/<kbd>RT</kbd> flattern &middot; <kbd>B</kbd>/<kbd>LT</kbd> bremsen &middot; <kbd>X</kbd>/<kbd>RB</kbd> Power-Up &middot; <kbd>Y</kbd> zurueck zum Ring</div>
         <div><b>Tastatur</b><br><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd>, <kbd>E</kbd> flattern, <kbd>R</kbd> Power-Up, <kbd>Q</kbd> zurueck<br>Pfeile, <kbd>.</kbd> flattern, <kbd>Enter</kbd> Power-Up<br>Mitmachen: <kbd>W</kbd> / Pfeil hoch &middot; Los: Leertaste</div>
       </div>
