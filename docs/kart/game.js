@@ -2,7 +2,6 @@
 (function () {
   'use strict';
 
-  const { W, H } = KART_WORLD;
   const COLORS = [
     { name: 'Rot', main: '#e8423a', dark: '#9e2420' },
     { name: 'Blau', main: '#3b7ff0', dark: '#1f4ea8' },
@@ -10,18 +9,17 @@
     { name: 'Gruen', main: '#36c463', dark: '#1d8a40' },
   ];
   const MAX_PLAYERS = 4;
-  const KART_R = 15;
   const DT = 1 / 60;
 
   // ---------------------------------------------------------------- Setup
   const canvas = document.getElementById('game');
   const ctx = canvas.getContext('2d');
   const glCanvas = document.getElementById('gl');
-  let ground = null;
+  let engine = null;
   try {
-    ground = new KartGround(glCanvas);
+    engine = new RaceEngine(glCanvas);
   } catch (e) {
-    console.warn('Keine 3D-Ansicht moeglich, nutze Draufsicht:', e.message);
+    console.warn('Keine 3D-Ansicht moeglich:', e.message);
   }
   const input = new InputManager();
   const tracks = KART_TRACKS.map(buildTrack);
@@ -44,9 +42,7 @@
   };
   const phones = new Map(); // padId -> { name, connected, lastSent, goneTimer }
 
-  let view = { scale: 1, ox: 0, oy: 0, dpr: 1 };
-  let layer = null; // vorgerenderte Strecke
-  let surface = null; // Uint8Array: 0 Gras, 1 Strasse, 2 Schotter
+  let view = { dpr: 1, cw: 0, ch: 0 };
   let currentTrack = null;
 
   // ---------------------------------------------------------------- Netzwerk
@@ -211,13 +207,17 @@
     pushAllPhones(true);
   }
 
-  // ---------------------------------------------------------------- Strecke laden + rendern
+  // ---------------------------------------------------------------- Strecke laden
   function loadTrack() {
     currentTrack = tracks[S.trackIdx];
-    buildSurface(currentTrack);
-    renderLayer();
-    renderGroundTexture();
+    if (engine && engineTrackId !== currentTrack.id) {
+      engine.setTrack(currentTrack);
+      engineTrackId = currentTrack.id;
+    }
+    topDown = null;
+    miniMap = makeMiniMap(currentTrack);
   }
+  let engineTrackId = null;
 
   function strokePath(c, pts, closed) {
     c.beginPath();
@@ -225,245 +225,6 @@
     for (let i = 1; i < pts.length; i++) c.lineTo(pts[i][0], pts[i][1]);
     if (closed) c.closePath();
     c.stroke();
-  }
-
-  function buildSurface(t) {
-    const c = document.createElement('canvas');
-    c.width = W;
-    c.height = H;
-    const g = c.getContext('2d');
-    g.fillStyle = '#000';
-    g.fillRect(0, 0, W, H);
-    g.lineJoin = g.lineCap = 'round';
-    if (t.shortcut) {
-      g.strokeStyle = '#00ff00';
-      g.lineWidth = t.shortcut.width;
-      strokePath(g, t.shortcut.points, false);
-    }
-    g.strokeStyle = '#ff0000';
-    g.lineWidth = t.width;
-    strokePath(g, t.center, true);
-    const data = g.getImageData(0, 0, W, H).data;
-    surface = new Uint8Array(W * H);
-    for (let i = 0, j = 0; i < surface.length; i++, j += 4) {
-      surface[i] = data[j] > 100 ? 1 : data[j + 1] > 100 ? 2 : 0;
-    }
-  }
-  function surfAt(x, y) {
-    const xi = x | 0;
-    const yi = y | 0;
-    if (xi < 0 || yi < 0 || xi >= W || yi >= H) return 0;
-    return surface[yi * W + xi];
-  }
-
-  // Top-Down-Bild (Lobby, Uebersicht) und Bodentextur fuer die 3D-Ansicht
-  function renderLayer() {
-    const t = currentTrack;
-    const k = Math.max(view.scale, 0.5) * view.dpr;
-    layer = document.createElement('canvas');
-    layer.width = Math.max(1, Math.round(W * k));
-    layer.height = Math.max(1, Math.round(H * k));
-    const g = layer.getContext('2d');
-    g.scale(k, k);
-    paintTrack(g, t, true);
-    miniMap = makeMiniMap(t);
-  }
-  let groundTrackId = null;
-  function renderGroundTexture() {
-    if (!ground || groundTrackId === currentTrack.id) return;
-    groundTrackId = currentTrack.id;
-    const max = Math.min(ground.maxTex || 4096, 4096);
-    const c = document.createElement('canvas');
-    c.width = max;
-    c.height = max / 2;
-    const g = c.getContext('2d');
-    g.scale(c.width / W, c.height / H);
-    paintTrack(g, currentTrack, false);
-    ground.setTexture(c, W, H, currentTrack.theme);
-  }
-
-  function paintTrack(g, t, withTrees) {
-    const th = t.theme;
-
-    // Rasen mit Maehstreifen
-    g.fillStyle = th.grass;
-    g.fillRect(0, 0, W, H);
-    g.fillStyle = th.grass2;
-    for (let x = 0; x < W; x += 80) g.fillRect(x, 0, 40, H);
-    // ein paar Tupfer
-    const rnd = mulberry(7 + S.trackIdx);
-    g.fillStyle = 'rgba(255,255,255,0.05)';
-    for (let i = 0; i < 300; i++) {
-      g.beginPath();
-      g.arc(rnd() * W, rnd() * H, 2 + rnd() * 4, 0, Math.PI * 2);
-      g.fill();
-    }
-
-    g.lineJoin = g.lineCap = 'round';
-    // Abkuerzung (Schotter)
-    if (t.shortcut) {
-      g.strokeStyle = 'rgba(0,0,0,0.25)';
-      g.lineWidth = t.shortcut.width + 8;
-      strokePath(g, t.shortcut.points, false);
-      g.strokeStyle = th.dirt || '#8a6a3c';
-      g.lineWidth = t.shortcut.width;
-      strokePath(g, t.shortcut.points, false);
-      g.fillStyle = 'rgba(0,0,0,0.18)';
-      for (const [x, y] of t.shortcut.points) {
-        for (let i = 0; i < 3; i++) {
-          g.beginPath();
-          g.arc(x + (rnd() - 0.5) * t.shortcut.width * 0.8, y + (rnd() - 0.5) * t.shortcut.width * 0.8, 1.5 + rnd() * 2, 0, Math.PI * 2);
-          g.fill();
-        }
-      }
-    }
-    // Randsteine
-    g.strokeStyle = th.curbB;
-    g.lineWidth = t.width + 14;
-    strokePath(g, t.center, true);
-    g.strokeStyle = th.curbA;
-    g.setLineDash([16, 16]);
-    strokePath(g, t.center, true);
-    g.setLineDash([]);
-    // Asphalt
-    g.strokeStyle = th.road;
-    g.lineWidth = t.width;
-    strokePath(g, t.center, true);
-    // Mittellinie
-    g.strokeStyle = 'rgba(255,255,255,0.18)';
-    g.lineWidth = 3;
-    g.setLineDash([22, 26]);
-    strokePath(g, t.center, true);
-    g.setLineDash([]);
-    // Abkuerzung ueber dem Asphalt-Rand nochmal, damit die Einfahrt sichtbar ist
-    if (t.shortcut) {
-      g.save();
-      g.strokeStyle = th.dirt || '#8a6a3c';
-      g.lineWidth = t.shortcut.width;
-      const sp = t.shortcut.points;
-      const mid = sp.slice(Math.floor(sp.length * 0.16), Math.ceil(sp.length * 0.84));
-      strokePath(g, mid, false);
-      // Reifenspuren
-      g.strokeStyle = 'rgba(0,0,0,0.18)';
-      g.lineWidth = 3;
-      g.setLineDash([30, 12]);
-      for (const off of [-9, 9]) {
-        g.save();
-        g.translate(0, off);
-        strokePath(g, mid, false);
-        g.restore();
-      }
-      g.setLineDash([]);
-      g.restore();
-      // Hinweisschild
-      const a = sp[Math.floor(sp.length / 2)];
-      g.font = 'bold 15px system-ui, sans-serif';
-      g.textAlign = 'center';
-      g.fillStyle = 'rgba(255,255,255,0.75)';
-      g.fillText('ABKUERZUNG', a[0], a[1] - t.shortcut.width / 2 - 8);
-    }
-
-    // Start/Ziel: Schachbrett quer zur Fahrbahn
-    const [sx, sy] = t.center[0];
-    const [nx, ny] = t.normals[0];
-    const [dx, dy] = t.dirs[0];
-    g.save();
-    g.translate(sx, sy);
-    g.rotate(Math.atan2(ny, nx));
-    const cells = 10;
-    const cw = t.width / cells;
-    for (let i = 0; i < cells; i++) {
-      for (let j = 0; j < 2; j++) {
-        g.fillStyle = (i + j) % 2 ? '#111' : '#fff';
-        g.fillRect(-t.width / 2 + i * cw, -cw + j * cw, cw, cw);
-      }
-    }
-    g.restore();
-    // Startplaetze
-    g.strokeStyle = 'rgba(255,255,255,0.6)';
-    g.lineWidth = 2;
-    for (const s of t.grid) {
-      g.save();
-      g.translate(s.x, s.y);
-      g.rotate(s.angle);
-      g.beginPath();
-      g.moveTo(14, -12);
-      g.lineTo(18, -12);
-      g.lineTo(18, 12);
-      g.lineTo(14, 12);
-      g.stroke();
-      g.restore();
-    }
-    // Pfeile in Fahrtrichtung an ein paar Stellen
-    g.fillStyle = 'rgba(255,255,255,0.22)';
-    const n = t.center.length;
-    for (let f = 0.08; f < 1; f += 0.2) {
-      const i = Math.floor(f * n);
-      const [px, py] = t.center[i];
-      const [ddx, ddy] = t.dirs[i];
-      g.save();
-      g.translate(px, py);
-      g.rotate(Math.atan2(ddy, ddx));
-      g.beginPath();
-      g.moveTo(14, 0);
-      g.lineTo(-8, -10);
-      g.lineTo(-3, 0);
-      g.lineTo(-8, 10);
-      g.closePath();
-      g.fill();
-      g.restore();
-    }
-    void dx;
-    void dy;
-
-    // Hindernisse
-    for (const o of t.obstacles) {
-      if (!withTrees) {
-        // in 3D stehen Baeume als Figuren da, auf dem Boden nur ihr Schatten
-        g.fillStyle = 'rgba(0,0,0,0.28)';
-        g.beginPath();
-        g.ellipse(o.x + 4, o.y + 4, o.r * 1.05, o.r * 0.95, 0, 0, Math.PI * 2);
-        g.fill();
-        continue;
-      }
-      g.fillStyle = 'rgba(0,0,0,0.25)';
-      g.beginPath();
-      g.ellipse(o.x + 5, o.y + 6, o.r, o.r * 0.9, 0, 0, Math.PI * 2);
-      g.fill();
-      if (o.kind === 'tree') {
-        g.fillStyle = '#1f5e2a';
-        g.beginPath();
-        g.arc(o.x, o.y, o.r, 0, Math.PI * 2);
-        g.fill();
-        g.fillStyle = '#2f7d39';
-        g.beginPath();
-        g.arc(o.x - o.r * 0.25, o.y - o.r * 0.25, o.r * 0.7, 0, Math.PI * 2);
-        g.fill();
-        g.fillStyle = '#4a9b4f';
-        g.beginPath();
-        g.arc(o.x - o.r * 0.4, o.y - o.r * 0.4, o.r * 0.35, 0, Math.PI * 2);
-        g.fill();
-      } else {
-        g.fillStyle = '#7a756d';
-        g.beginPath();
-        g.arc(o.x, o.y, o.r, 0, Math.PI * 2);
-        g.fill();
-        g.fillStyle = '#9b958c';
-        g.beginPath();
-        g.arc(o.x - o.r * 0.3, o.y - o.r * 0.3, o.r * 0.55, 0, Math.PI * 2);
-        g.fill();
-      }
-    }
-  }
-
-  function mulberry(seed) {
-    return function () {
-      seed |= 0;
-      seed = (seed + 0x6d2b79f5) | 0;
-      let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
-      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-    };
   }
 
   // ---------------------------------------------------------------- Rennen
@@ -480,13 +241,14 @@
         pl,
         x: g.x,
         y: g.y,
+        z: t.center[g.idx][2],
         angle: g.angle,
         vx: 0,
         vy: 0,
         lap: 0,
         nextCp: 0,
-        idx: t.center.length - 4,
-        frac: 0.99,
+        idx: g.idx,
+        frac: g.idx / t.center.length,
         place: i + 1,
         finished: false,
         finishTime: 0,
@@ -506,13 +268,17 @@
         steerVis: 0,
         surf: 1,
         bumpCd: 0,
+        pitch: 0,
+        speed: 0,
+        camYaw: g.angle,
+        camZ: null,
       };
       pl.kart = k;
       return k;
     });
     S.oils = [];
     S.particles = [];
-    S.boxes = t.items.map((b) => ({ x: b.x, y: b.y, active: true, t: 0 }));
+    S.boxes = t.items.map((b) => ({ x: b.x, y: b.y, z: t.center[b.idx][2], active: true, t: 0 }));
     S.time = 0;
     S.finishOrder = [];
     S.endTimer = 0;
@@ -535,12 +301,12 @@
   function useItem(k) {
     if (!k.item || k.spin > 0) return;
     if (k.item === 'boost') {
-      k.boost = 1.4;
+      k.boost = 1.6;
       SFX.boost();
     } else if (k.item === 'oil') {
       const fx = Math.cos(k.angle);
       const fy = Math.sin(k.angle);
-      S.oils.push({ x: k.x - fx * 30, y: k.y - fy * 30, t: 20, owner: k, age: 0, r: 17, rot: Math.random() * 6 });
+      S.oils.push({ x: k.x - fx * 48, y: k.y - fy * 48, z: k.z, t: 25, owner: k, age: 0, r: 24, rot: Math.random() * 6 });
       if (S.oils.length > 12) S.oils.shift();
       SFX.oil();
     }
@@ -560,8 +326,7 @@
         best = i;
       }
     }
-    if (bd > 110 * 110) {
-      // weit weg (Abkuerzung, Rasen): global suchen
+    if (bd > 400 * 400) {
       for (let i = 0; i < n; i++) {
         const d = (c[i][0] - k.x) ** 2 + (c[i][1] - k.y) ** 2;
         if (d < bd) {
@@ -572,6 +337,28 @@
     }
     return best;
   }
+
+  // Lage zur Strecke: seitlicher Abstand, Hoehe, Steigung
+  function trackInfo(k) {
+    const t = currentTrack;
+    const n = t.center.length;
+    const i = k.idx;
+    const c = t.center[i];
+    const nr = t.normals[i];
+    const d = t.dirs[i];
+    const dx = k.x - c[0];
+    const dy = k.y - c[1];
+    const lat = dx * nr[0] + dy * nr[1];
+    const along = dx * d[0] + dy * d[1];
+    const j = along >= 0 ? (i + 1) % n : (i - 1 + n) % n;
+    const f = Math.min(1, Math.abs(along) / 12);
+    const z = c[2] + (t.center[j][2] - c[2]) * f;
+    const grade = (t.center[(i + 2) % n][2] - t.center[(i - 2 + n) % n][2]) / 48;
+    return { lat, z, grade, i, dir: d, nr };
+  }
+
+  const CAR_R = 18;
+  const TOP = 600;
 
   function updateKart(k, dt) {
     const t = currentTrack;
@@ -588,29 +375,35 @@
       driftBtn = inp.c > 0.5;
       if (input.pressed(k.pl.dev, 'd')) useItem(k);
     } else if (k.finished) {
-      brake = 0.25; // Auslaufen
+      gas = 0.45;
+      steer = autoSteer(k);
     }
     if (S.phase === 'countdown') {
       gas = 0;
       brake = 0;
+      steer = 0;
     }
+
+    k.idx = nearestIndex(k);
+    let ti = trackInfo(k);
+    const onRoad = Math.abs(ti.lat) <= t.width / 2 + 16;
+    const surf = onRoad ? 1 : 0;
+    k.surf = surf;
 
     const fx = Math.cos(k.angle);
     const fy = Math.sin(k.angle);
     let fwd = k.vx * fx + k.vy * fy;
     let lat = -k.vx * fy + k.vy * fx;
-    const surf = surfAt(k.x, k.y);
-    k.surf = surf;
 
-    let maxF = 330 * (surf === 0 ? 0.42 : surf === 2 ? 0.72 : 1);
-    if (k.boost > 0) maxF = Math.max(maxF, 330) * 1.5;
-    else if (k.mini > 0) maxF *= k.miniLevel === 2 ? 1.35 : 1.22;
+    let maxF = TOP * (surf ? 1 : 0.5);
+    if (k.boost > 0) maxF = TOP * 1.35;
+    else if (k.mini > 0) maxF *= k.miniLevel === 2 ? 1.28 : 1.16;
 
     if (k.spin > 0) {
       k.spin -= dt;
-      k.angle += k.spinDir * 11 * dt;
-      fwd *= Math.pow(0.25, dt);
-      lat *= Math.pow(0.25, dt);
+      k.angle += k.spinDir * 9 * dt;
+      fwd *= Math.pow(0.3, dt);
+      lat *= Math.pow(0.3, dt);
       gas = brake = steer = 0;
       driftBtn = false;
       k.drift = false;
@@ -618,43 +411,46 @@
 
     // Gas / Bremse
     if (k.boost > 0) fwd += 900 * dt;
-    else if (gas > 0 && fwd < maxF) fwd += (fwd < 0 ? 700 : 400) * gas * dt;
+    else if (gas > 0 && fwd < maxF) fwd += (fwd < 0 ? 900 : 240 + 440 * (1 - Math.max(0, fwd) / maxF)) * gas * dt;
     if (k.mini > 0 && fwd < maxF) fwd += 500 * dt;
     if (brake > 0) {
-      if (fwd > 5) fwd -= 650 * brake * dt;
-      else if (fwd > -110) fwd -= 260 * brake * dt;
+      if (fwd > 5) fwd -= 950 * brake * dt;
+      else if (fwd > -150) fwd -= 320 * brake * dt;
     }
-    // Rollwiderstand
-    fwd -= fwd * (surf === 0 ? 1.4 : 0.35) * dt;
-    if (gas === 0 && brake === 0 && k.boost <= 0) fwd -= Math.sign(fwd) * Math.min(Math.abs(fwd), 90 * dt);
-    if (fwd > maxF) fwd += (maxF - fwd) * Math.min(1, 2.5 * dt);
+    // Rollwiderstand und Steigung
+    fwd -= fwd * (surf ? 0.1 : 1.1) * dt;
+    if (gas === 0 && brake === 0 && k.boost <= 0) fwd -= Math.sign(fwd) * Math.min(Math.abs(fwd), 110 * dt);
+    const headDot = fx * ti.dir[0] + fy * ti.dir[1];
+    fwd -= 700 * ti.grade * headDot * dt;
+    if (fwd > maxF) fwd += (maxF - fwd) * Math.min(1, 2 * dt);
 
     // Lenken + Driften
-    const speedF = Math.min(1, Math.abs(fwd) / 130);
-    let turn = 2.4 * steer * speedF * Math.sign(fwd || 1);
-    if (!k.drift && driftBtn && Math.abs(steer) > 0.25 && fwd > 140 && surf !== 0) {
+    const sp = Math.abs(fwd);
+    const speedF = Math.min(1, sp / 140);
+    const turnMax = 2.3 - 1.1 * Math.min(1, sp / TOP);
+    let turn = turnMax * steer * speedF * Math.sign(fwd || 1);
+    if (!k.drift && driftBtn && Math.abs(steer) > 0.25 && fwd > 220 && surf) {
       k.drift = true;
       k.driftDir = Math.sign(steer);
       k.driftCharge = 0;
     }
     if (k.drift) {
-      if (!driftBtn || fwd < 90 || surf === 0) {
-        if (driftBtn === false && k.driftCharge > 0.6) {
+      if (!driftBtn || fwd < 150 || !surf) {
+        if (!driftBtn && k.driftCharge > 0.6) {
           k.miniLevel = k.driftCharge > 1.5 ? 2 : 1;
           k.mini = k.miniLevel === 2 ? 1.0 : 0.55;
           SFX.boost();
         }
         k.drift = false;
       } else {
-        turn = speedF * (k.driftDir * 1.5 + steer * 0.8);
+        turn = speedF * turnMax * (k.driftDir * 0.75 + steer * 0.45);
         k.driftCharge += dt * (0.7 + 0.5 * Math.abs(steer));
         if (Math.random() < 0.7) spark(k);
       }
     }
     k.steerVis += (steer - k.steerVis) * Math.min(1, dt * 10);
 
-    // Haftung: Querbewegung abbauen
-    const grip = k.drift ? 2.4 : k.spin > 0 ? 1 : surf === 0 ? 5 : 11;
+    const grip = k.drift ? 2.2 : k.spin > 0 ? 1 : surf ? 9 : 4;
     lat *= Math.exp(-grip * dt);
 
     k.vx = fx * fwd - fy * lat;
@@ -662,56 +458,62 @@
     k.angle += turn * dt;
     k.x += k.vx * dt;
     k.y += k.vy * dt;
+    k.speed = fwd;
+
+    // Leitplanken
+    k.idx = nearestIndex(k);
+    ti = trackInfo(k);
+    const wr = t.wallR[ti.i] - CAR_R;
+    const wl = t.wallL[ti.i] - CAR_R;
+    let hitN = null;
+    let over = 0;
+    if (ti.lat > wr) {
+      hitN = ti.nr;
+      over = ti.lat - wr;
+    } else if (ti.lat < -wl) {
+      hitN = [-ti.nr[0], -ti.nr[1]];
+      over = -wl - ti.lat;
+    }
+    if (hitN) {
+      k.x -= hitN[0] * over;
+      k.y -= hitN[1] * over;
+      const vn = k.vx * hitN[0] + k.vy * hitN[1];
+      if (vn > 0) {
+        k.vx -= 1.5 * vn * hitN[0];
+        k.vy -= 1.5 * vn * hitN[1];
+        k.vx *= 0.9;
+        k.vy *= 0.9;
+        if (vn > 120 && k.bumpCd <= 0) {
+          SFX.bump();
+          buzz(k.pl, 80);
+          k.bumpCd = 0.35;
+        }
+      }
+      // Auto in Fahrtrichtung der Wand drehen, damit man nicht haengen bleibt
+      const wallAng = Math.atan2(ti.dir[1], ti.dir[0]) + (Math.cos(k.angle - Math.atan2(ti.dir[1], ti.dir[0])) < 0 ? Math.PI : 0);
+      let da = wallAng - k.angle;
+      while (da > Math.PI) da -= Math.PI * 2;
+      while (da < -Math.PI) da += Math.PI * 2;
+      k.angle += da * Math.min(1, dt * 3);
+    }
+    k.z += (ti.z - k.z) * Math.min(1, dt * 15);
+    k.pitch = Math.atan(ti.grade * headDot);
 
     if (k.boost > 0) {
       k.boost -= dt;
-      flame(k, '#ffb22e');
+      flame(k, 'flame');
     }
     if (k.mini > 0) {
       k.mini -= dt;
-      flame(k, k.miniLevel === 2 ? '#ff7a1a' : '#5cc8ff');
+      flame(k, k.miniLevel === 2 ? 'spark-orange' : 'spark-blue');
     }
     if (k.bumpCd > 0) k.bumpCd -= dt;
-    if (surf === 0 && Math.abs(fwd) > 60 && Math.random() < 0.3) dust(k, '#6b8f3a');
-    if (surf === 2 && Math.abs(fwd) > 60 && Math.random() < 0.3) dust(k, '#a0814f');
-
-    // Weltrand
-    const m = KART_R;
-    if (k.x < m) { k.x = m; k.vx = Math.abs(k.vx) * 0.4; }
-    if (k.x > W - m) { k.x = W - m; k.vx = -Math.abs(k.vx) * 0.4; }
-    if (k.y < m) { k.y = m; k.vy = Math.abs(k.vy) * 0.4; }
-    if (k.y > H - m) { k.y = H - m; k.vy = -Math.abs(k.vy) * 0.4; }
-
-    // Baeume / Felsen
-    for (const o of t.obstacles) {
-      const dx = k.x - o.x;
-      const dy = k.y - o.y;
-      const d = Math.hypot(dx, dy);
-      const min = o.r + KART_R - 3;
-      if (d < min && d > 0) {
-        const nx = dx / d;
-        const ny = dy / d;
-        k.x = o.x + nx * min;
-        k.y = o.y + ny * min;
-        const vn = k.vx * nx + k.vy * ny;
-        if (vn < 0) {
-          k.vx -= 1.5 * vn * nx;
-          k.vy -= 1.5 * vn * ny;
-          k.vx *= 0.6;
-          k.vy *= 0.6;
-          if (vn < -80 && k.bumpCd <= 0) {
-            SFX.bump();
-            buzz(k.pl, 60);
-            k.bumpCd = 0.3;
-          }
-        }
-      }
-    }
+    if (!surf && sp > 80 && Math.random() < 0.35) dust(k, 'dust-green');
 
     // Item-Kisten
     for (const b of S.boxes) {
       if (!b.active) continue;
-      if (Math.hypot(k.x - b.x, k.y - b.y) < 22) {
+      if (Math.hypot(k.x - b.x, k.y - b.y) < 34) {
         b.active = false;
         b.t = 4;
         if (!k.item) {
@@ -724,7 +526,7 @@
     for (const o of S.oils) {
       if (o.dead) continue;
       if (o.owner === k && o.age < 0.8) continue;
-      if (Math.hypot(k.x - o.x, k.y - o.y) < o.r + 6 && k.spin <= 0) {
+      if (Math.hypot(k.x - o.x, k.y - o.y) < o.r + 10 && k.spin <= 0) {
         k.spin = 1.1;
         k.spinDir = Math.random() < 0.5 ? -1 : 1;
         k.boost = 0;
@@ -739,15 +541,13 @@
     if (S.phase === 'race' && !k.finished) {
       const n = t.center.length;
       const prevFrac = k.frac;
-      k.idx = nearestIndex(k);
       k.frac = k.idx / n;
       if (k.nextCp < t.cps.length) {
         const cp = t.cps[k.nextCp];
         let d = k.frac - cp;
         if (d < -0.5) d += 1;
-        if (d >= 0 && d < 0.08) k.nextCp++;
+        if (d >= 0 && d < 0.06) k.nextCp++;
       } else if (prevFrac > 0.75 && k.frac < 0.25) {
-        // Ziellinie ueberquert
         const lapTime = S.time - k.lapStart;
         k.lapTimes.push(lapTime);
         k.best = Math.min(k.best, lapTime);
@@ -761,18 +561,28 @@
           SFX.finish();
           buzz(k.pl, 200);
           k.banner = { text: 'Ziel! Platz ' + S.finishOrder.length, color: '#ffd23f', t: 4 };
-          if (S.finishOrder.length === 1) S.endTimer = 25;
+          if (S.finishOrder.length === 1) S.endTimer = 30;
         } else {
           SFX.lap();
           if (k.lap === S.laps - 1) k.banner = { text: 'Letzte Runde!', color: '#ffd23f', t: 1.8 };
           else k.banner = { text: 'Runde ' + (k.lap + 1), color: '#fff', t: 1.2 };
         }
       }
-      // Falsche Richtung
       const [ddx, ddy] = t.dirs[k.idx];
-      if (k.vx * ddx + k.vy * ddy < -60) k.wrong += dt;
+      if (k.vx * ddx + k.vy * ddy < -80) k.wrong += dt;
       else k.wrong = Math.max(0, k.wrong - dt * 2);
     }
+  }
+
+  // Nach dem Ziel faehrt das Auto allein weiter
+  function autoSteer(k) {
+    const t = currentTrack;
+    const n = t.center.length;
+    const tg = t.center[(k.idx + 10) % n];
+    let d = Math.atan2(tg[1] - k.y, tg[0] - k.x) - k.angle;
+    while (d > Math.PI) d -= Math.PI * 2;
+    while (d < -Math.PI) d += Math.PI * 2;
+    return Math.max(-1, Math.min(1, d * 2));
   }
 
   function collideKarts() {
@@ -784,7 +594,7 @@
         const dx = b.x - a.x;
         const dy = b.y - a.y;
         const d = Math.hypot(dx, dy);
-        const min = KART_R * 2;
+        const min = CAR_R * 2;
         if (d < min && d > 0.01) {
           const nx = dx / d;
           const ny = dy / d;
@@ -827,22 +637,39 @@
     S.banner = { text, color: color || '#fff', t: dur || 2, all: true };
   }
 
+  function computePlaces() {
+    const score = (k) => {
+      if (k.finished) return 1000 - S.finishOrder.indexOf(k);
+      const t = currentTrack;
+      let f = k.frac;
+      const nextCp = t.cps[k.nextCp];
+      if (nextCp != null && f > nextCp + 0.12) f -= 1; // noch vor der Ziellinie
+      return k.lap + f;
+    };
+    const sorted = S.karts.slice().sort((a, b) => score(b) - score(a));
+    sorted.forEach((k, i) => (k.place = i + 1));
+  }
+
+  function showBanner(text, color, dur) {
+    S.banner = { text, color: color || '#fff', t: dur || 2, all: true };
+  }
+
   // ---------------------------------------------------------------- Partikel
   function spark(k) {
-    const back = -16;
     const fx = Math.cos(k.angle);
     const fy = Math.sin(k.angle);
-    const c = k.driftCharge > 1.5 ? '#ff8a1f' : k.driftCharge > 0.6 ? '#4fc3ff' : '#dddddd';
+    const c = k.driftCharge > 1.5 ? 'spark-orange' : k.driftCharge > 0.6 ? 'spark-blue' : 'spark-white';
     for (const side of [-1, 1]) {
       S.particles.push({
-        x: k.x + fx * back - fy * side * 8,
-        y: k.y + fy * back + fx * side * 8,
-        vx: (Math.random() - 0.5) * 60 - fx * 40,
-        vy: (Math.random() - 0.5) * 60 - fy * 40,
+        x: k.x - fx * 18 - fy * side * 14,
+        y: k.y - fy * 18 + fx * side * 14,
+        z: k.z + 2,
+        vx: (Math.random() - 0.5) * 60 - fx * 60 + k.vx * 0.6,
+        vy: (Math.random() - 0.5) * 60 - fy * 60 + k.vy * 0.6,
         t: 0.25,
         max: 0.25,
         c,
-        r: 2.2,
+        r: 3,
       });
     }
   }
@@ -850,18 +677,19 @@
     const fx = Math.cos(k.angle);
     const fy = Math.sin(k.angle);
     S.particles.push({
-      x: k.x - fx * 17,
-      y: k.y - fy * 17,
-      vx: -fx * 120 + (Math.random() - 0.5) * 40,
-      vy: -fy * 120 + (Math.random() - 0.5) * 40,
-      t: 0.22,
-      max: 0.22,
+      x: k.x - fx * 30,
+      y: k.y - fy * 30,
+      z: k.z + 6,
+      vx: -fx * 100 + k.vx * 0.7 + (Math.random() - 0.5) * 40,
+      vy: -fy * 100 + k.vy * 0.7 + (Math.random() - 0.5) * 40,
+      t: 0.2,
+      max: 0.2,
       c,
-      r: 4,
+      r: 5,
     });
   }
   function dust(k, c) {
-    S.particles.push({ x: k.x, y: k.y, vx: (Math.random() - 0.5) * 30, vy: (Math.random() - 0.5) * 30, t: 0.5, max: 0.5, c, r: 5 });
+    S.particles.push({ x: k.x, y: k.y, z: k.z, vx: (Math.random() - 0.5) * 40 + k.vx * 0.3, vy: (Math.random() - 0.5) * 40 + k.vy * 0.3, t: 0.5, max: 0.5, c, r: 8 });
   }
 
   // ---------------------------------------------------------------- Hauptschleife
@@ -919,7 +747,7 @@
       p.y += p.vy * dt;
     }
     S.particles = S.particles.filter((p) => p.t > 0);
-    if (S.particles.length > 600) S.particles.splice(0, S.particles.length - 600);
+    if (S.particles.length > 500) S.particles.splice(0, S.particles.length - 500);
     if (S.banner) {
       S.banner.t -= dt;
       if (S.banner.t <= 0) S.banner = null;
@@ -963,6 +791,7 @@
     }
   }
 
+
   // ---------------------------------------------------------------- Zeichnen
   function resize() {
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -972,27 +801,26 @@
     canvas.height = Math.round(ch * dpr);
     canvas.style.width = cw + 'px';
     canvas.style.height = ch + 'px';
-    if (ground) ground.resize(canvas.width, canvas.height);
-    const scale = Math.min(cw / W, ch / H);
-    view = { scale, ox: (cw - W * scale) / 2, oy: (ch - H * scale) / 2, dpr, cw, ch };
-    if (currentTrack) renderLayer();
+    if (engine) engine.resize(canvas.width, canvas.height);
+    view = { dpr, cw, ch };
+    topDown = null;
   }
 
   // Aufteilung des Bildschirms: ein Bereich pro Spieler, Karte in der Mitte
   function layout(n, cw, ch) {
-    const g = 4; // Trennlinie
+    const g = 4;
     const views = [];
     let map;
     let overview = null;
     if (n <= 1) {
       views.push({ x: 0, y: 0, w: cw, h: ch });
       const s = Math.min(cw, ch) * 0.3;
-      map = { x: cw - s * 1.6 - 16, y: ch - s - 16, w: s * 1.6, h: s };
+      map = { x: cw - s * 1.6 - 16, y: ch - s - 48, w: s * 1.6, h: s };
     } else if (n === 2) {
       const w = (cw - g) / 2;
       views.push({ x: 0, y: 0, w, h: ch }, { x: w + g, y: 0, w, h: ch });
       const mw = Math.min(cw * 0.26, ch * 0.42);
-      map = { x: cw / 2 - mw / 2, y: ch * 0.04, w: mw, h: mw * 0.5625 };
+      map = { x: cw / 2 - mw / 2, y: ch * 0.04, w: mw, h: mw * 0.6 };
     } else {
       const w = (cw - g) / 2;
       const h = (ch - g) / 2;
@@ -1000,68 +828,87 @@
       if (n === 4) views.push({ x: w + g, y: h + g, w, h });
       else overview = { x: w + g, y: h + g, w, h };
       const mw = Math.min(cw * 0.22, ch * 0.36);
-      map = { x: cw / 2 - mw / 2, y: ch / 2 - (mw * 0.5625) / 2, w: mw, h: mw * 0.5625 };
+      map = { x: cw / 2 - mw / 2, y: ch / 2 - (mw * 0.6) / 2 - 12, w: mw, h: mw * 0.6 };
     }
     return { views, map, overview };
   }
 
-  // Kamera folgt dem Kart von hinten, Blickrichtung wird weich nachgezogen
-  const CAM_DIST = 100;
-  const CAM_H = 34;
+  // Kamera folgt dem Wagen von hinten
   function updateCamera(k, dt) {
-    if (k.camYaw == null) k.camYaw = k.angle;
     let d = k.angle - k.camYaw;
     while (d > Math.PI) d -= Math.PI * 2;
     while (d < -Math.PI) d += Math.PI * 2;
-    k.camYaw += d * Math.min(1, dt * (k.spin > 0 ? 1.2 : 5));
-  }
-
-  function setupCam(k, vp) {
-    const cam = k.cam || (k.cam = new KartCamera());
-    const focal = Math.max(vp.w * 0.62, vp.h * 0.78);
+    k.camYaw += d * Math.min(1, dt * (k.spin > 0 ? 1.2 : 4.5));
     const fx = Math.cos(k.camYaw);
     const fy = Math.sin(k.camYaw);
-    const alpha = Math.atan((0.24 * vp.h) / focal); // Kart sitzt im unteren Drittel
-    const pitch = Math.atan((CAM_H - 8) / CAM_DIST) - alpha;
-    cam.setup(k.x - fx * CAM_DIST, k.y - fy * CAM_DIST, CAM_H, k.camYaw, pitch, focal);
-    return cam;
+    const ex = k.x - fx * 125;
+    const ey = k.y - fy * 125;
+    const wantZ = Math.max(k.z + 44, terrainHeight(currentTrack, ex, ey) + 16);
+    k.camZ = k.camZ == null ? wantZ : k.camZ + (wantZ - k.camZ) * Math.min(1, dt * 6);
+  }
+
+  function makeCam(k, vpDev) {
+    const fx = Math.cos(k.camYaw);
+    const fy = Math.sin(k.camYaw);
+    const eye = [k.x - fx * 125, k.y - fy * 125, k.camZ == null ? k.z + 44 : k.camZ];
+    const target = [k.x + fx * 90, k.y + fy * 90, k.z + 12];
+    return engine.camera(eye, target, vpDev);
+  }
+
+  const CAR_ACCENT = ['#f4f4f4', '#f4f4f4', '#1b1b1b', '#f4f4f4'];
+
+  function buildSprites() {
+    const list = [];
+    const now = performance.now() / 1000;
+    for (const b of S.boxes) {
+      if (!b.active) continue;
+      list.push({ x: b.x, y: b.y, z: b.z + 8 + Math.sin(now * 3 + b.x) * 3, w: 30, h: 30, cell: 'box' });
+    }
+    for (const o of S.oils) list.push({ x: o.x, y: o.y, z: o.z + 2, w: o.r * 2.2, h: o.r * 1.8, cell: 'oil', flat: 1 + o.rot });
+    for (const k of S.karts) list.push({ x: k.x, y: k.y, z: k.z + 1.8, w: 62, h: 34, cell: 'shadow', flat: 1 + (((k.angle % 6.2832) + 6.2832) % 6.2832) });
+    for (const p of S.particles) {
+      const s = p.r * 2 * (0.5 + p.t / p.max);
+      list.push({ x: p.x, y: p.y, z: p.z, w: s, h: s, cell: p.c });
+    }
+    return list;
   }
 
   function draw() {
     const { dpr, cw, ch } = view;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, cw, ch);
-    const racing = S.phase !== 'lobby' && S.karts.length && ground;
+    const racing = S.phase !== 'lobby' && S.karts.length && engine;
     glCanvas.style.visibility = racing ? 'visible' : 'hidden';
     if (!racing) {
-      // Lobby (oder kein WebGL): Strecke von oben
       ctx.fillStyle = '#16181d';
       ctx.fillRect(0, 0, cw, ch);
       drawTopDown({ x: 0, y: 0, w: cw, h: ch });
-      if (S.phase !== 'lobby') drawHudTopDown();
       return;
     }
     const L = layout(S.karts.length, cw, ch);
-    ground.clear(0.09, 0.1, 0.12);
+    engine.clear();
+    engine.setSprites(buildSprites());
+    const cars = S.karts.map((k) => ({
+      x: k.x,
+      y: k.y,
+      z: k.z,
+      yaw: k.angle,
+      pitch: k.pitch,
+      mesh: engine.carMesh(k.pl.slot, COLORS[k.pl.slot].main, CAR_ACCENT[k.pl.slot]),
+    }));
     S.karts.forEach((k, i) => {
       const vp = L.views[i];
-      const cam = setupCam(k, vp);
-      ground.draw(cam, { x: Math.round(vp.x * dpr), y: Math.round(vp.y * dpr), w: Math.round(vp.w * dpr), h: Math.round(vp.h * dpr) }, FOG_FAR, dpr);
+      const vpDev = { x: Math.round(vp.x * dpr), y: Math.round(vp.y * dpr), w: Math.round(vp.w * dpr), h: Math.round(vp.h * dpr) };
+      const cam = makeCam(k, vpDev);
+      engine.draw(cam, cars);
       ctx.save();
       ctx.beginPath();
       ctx.rect(vp.x, vp.y, vp.w, vp.h);
       ctx.clip();
-      ctx.translate(vp.x + vp.w / 2, vp.y + vp.h / 2);
-      drawScene(cam, vp, k);
-      ctx.restore();
-      ctx.save();
-      ctx.beginPath();
-      ctx.rect(vp.x, vp.y, vp.w, vp.h);
-      ctx.clip();
+      drawLabels(cam, vp, k);
       drawViewHud(k, vp);
       ctx.restore();
     });
-    // Trennlinien
     ctx.fillStyle = '#111317';
     if (L.views.length >= 2) ctx.fillRect(cw / 2 - 2, 0, 4, ch);
     if (L.views.length >= 3) ctx.fillRect(0, ch / 2 - 2, cw, 4);
@@ -1074,289 +921,20 @@
     drawGlobalHud();
   }
 
-  const FOG_FAR = 1150;
-
-  // ------------------------------------------------ 3D-Szene (Canvas 2D ueber dem WebGL-Boden)
-  function fogAlpha(z) {
-    const a = Math.min(1, Math.max(0, (z - FOG_FAR * 0.45) / (FOG_FAR * 0.55)));
-    return 1 - a * 0.85;
-  }
-
-  function shade(hex, f) {
-    const n = parseInt(hex.slice(1), 16);
-    const r = Math.min(255, Math.round(((n >> 16) & 255) * f));
-    const g = Math.min(255, Math.round(((n >> 8) & 255) * f));
-    const b = Math.min(255, Math.round((n & 255) * f));
-    return `rgb(${r},${g},${b})`;
-  }
-
-  // flaches Polygon auf dem Boden (Kreis/Ellipse um x,y)
-  function groundEllipse(cam, x, y, rx, ry, rot, steps) {
-    const pts = [];
-    const c = Math.cos(rot);
-    const s = Math.sin(rot);
-    for (let i = 0; i < steps; i++) {
-      const a = (i / steps) * Math.PI * 2;
-      const lx = Math.cos(a) * rx;
-      const ly = Math.sin(a) * ry;
-      const p = cam.project(x + lx * c - ly * s, y + lx * s + ly * c, 0.3);
-      if (!p) return null;
-      pts.push(p);
-    }
-    return pts;
-  }
-  function fillPoly(pts) {
-    ctx.beginPath();
-    ctx.moveTo(pts[0].x, pts[0].y);
-    for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i].x, pts[i].y);
-    ctx.closePath();
-    ctx.fill();
-  }
-
-  function drawScene(cam, vp, me) {
-    const t = currentTrack;
-    const halfW = vp.w / 2 + 80;
-    const items = [];
-    const now = performance.now() / 1000;
-    const visible = (x, y, pad) => {
-      const p = cam.project(x, y, 0);
-      if (!p || p.z > FOG_FAR + 50) return null;
-      if (Math.abs(p.x) > halfW + (pad || 0) * p.s) return null;
-      return p;
-    };
-
-    // Bodendekor zuerst: Oel und Schatten
-    for (const o of S.oils) {
-      if (!visible(o.x, o.y, o.r)) continue;
-      const pts = groundEllipse(cam, o.x, o.y, o.r, o.r * 0.75, o.rot, 12);
-      if (!pts) continue;
-      ctx.globalAlpha = Math.min(1, o.t / 2);
-      ctx.fillStyle = '#121214';
-      fillPoly(pts);
-      const sheen = groundEllipse(cam, o.x - o.r * 0.25, o.y - o.r * 0.15, o.r * 0.4, o.r * 0.16, o.rot + 0.4, 8);
-      if (sheen) {
-        ctx.fillStyle = 'rgba(140,90,255,0.45)';
-        fillPoly(sheen);
-      }
-    }
-    ctx.globalAlpha = 1;
+  // Namen ueber den anderen Wagen
+  function drawLabels(cam, vp, me) {
     for (const k of S.karts) {
-      if (!visible(k.x, k.y, 20)) continue;
-      const pts = groundEllipse(cam, k.x + 2, k.y + 2, 19, 13, k.angle, 10);
-      if (!pts) continue;
-      ctx.fillStyle = 'rgba(0,0,0,0.3)';
-      fillPoly(pts);
-    }
-
-    // Objekte sammeln und von hinten nach vorne zeichnen
-    const myZ = cam.depth(me.x, me.y, 0);
-    for (const o of t.obstacles) {
-      const p = visible(o.x, o.y, o.r * 2);
-      if (p && p.z > 18) items.push({ z: p.z, f: () => drawTree(cam, o, p, p.z < myZ - 10) });
-    }
-    for (const b of S.boxes) {
-      if (!b.active) continue;
-      const p = cam.project(b.x, b.y, 11);
-      if (p && p.z < FOG_FAR && Math.abs(p.x) < halfW) items.push({ z: p.z, f: () => drawBox3D(p, now) });
-    }
-    for (const k of S.karts) {
-      const p = visible(k.x, k.y, 30);
-      if (p) items.push({ z: p.z, f: () => drawKart3D(cam, k, k === me, me) });
-    }
-    for (const q of S.particles) {
-      const p = cam.project(q.x, q.y, 4);
-      if (p && p.z < FOG_FAR && p.z > myZ - 15 && Math.abs(p.x) < halfW) items.push({ z: p.z - 1, f: () => drawParticle(q, p) });
-    }
-    items.sort((a, b) => b.z - a.z);
-    for (const it of items) it.f();
-    ctx.globalAlpha = 1;
-  }
-
-  function drawParticle(q, p) {
-    ctx.globalAlpha = Math.max(0, q.t / q.max) * fogAlpha(p.z);
-    ctx.fillStyle = q.c;
-    ctx.beginPath();
-    ctx.arc(p.x, p.y, Math.max(0.8, q.r * 1.2 * p.s), 0, Math.PI * 2);
-    ctx.fill();
-    ctx.globalAlpha = 1;
-  }
-
-  function drawTree(cam, o, base, inFront) {
-    const s = base.s;
-    ctx.globalAlpha = fogAlpha(base.z) * (inFront ? 0.3 : 1);
-    if (o.kind === 'tree') {
-      const h = o.r * 3.4 * s;
-      const w = o.r * 2.1 * s;
-      ctx.fillStyle = '#6b4a2b';
-      ctx.fillRect(base.x - w * 0.09, base.y - h * 0.45, w * 0.18, h * 0.45);
-      const blobs = [
-        [0, 0.55, 0.5, '#1f5e2a'],
-        [-0.2, 0.68, 0.36, '#2a7334'],
-        [0.18, 0.72, 0.34, '#2a7334'],
-        [-0.05, 0.85, 0.3, '#3a8a43'],
-        [-0.12, 0.9, 0.14, '#5aaa5d'],
-      ];
-      for (const [dx, dy, r, c] of blobs) {
-        ctx.fillStyle = c;
-        ctx.beginPath();
-        ctx.arc(base.x + dx * w, base.y - dy * h, r * w, 0, Math.PI * 2);
-        ctx.fill();
-      }
-    } else {
-      const r = o.r * s;
-      ctx.fillStyle = '#6f6a62';
-      ctx.beginPath();
-      ctx.ellipse(base.x, base.y - r * 0.55, r * 1.1, r * 0.85, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = '#9b958c';
-      ctx.beginPath();
-      ctx.ellipse(base.x - r * 0.3, base.y - r * 0.85, r * 0.55, r * 0.4, 0, 0, Math.PI * 2);
-      ctx.fill();
-    }
-    ctx.globalAlpha = 1;
-  }
-
-  function drawBox3D(p, now) {
-    const size = 17 * p.s;
-    const spin = Math.cos(now * 2.5);
-    ctx.save();
-    ctx.globalAlpha = fogAlpha(p.z);
-    ctx.translate(p.x, p.y + Math.sin(now * 3) * 2 * p.s);
-    ctx.scale(Math.max(0.25, Math.abs(spin)), 1);
-    const hue = (now * 120) % 360;
-    ctx.fillStyle = `hsl(${hue},85%,60%)`;
-    ctx.strokeStyle = '#fff';
-    ctx.lineWidth = Math.max(1, 2.5 * p.s);
-    ctx.beginPath();
-    ctx.rect(-size / 2, -size / 2, size, size);
-    ctx.fill();
-    ctx.stroke();
-    if (size > 8) {
-      ctx.fillStyle = '#fff';
-      ctx.font = `bold ${Math.round(size * 0.7)}px system-ui, sans-serif`;
+      if (k === me) continue;
+      const p = engine.project(cam, k.x, k.y, k.z + 34, view.dpr);
+      if (!p || p.d > 1600) continue;
+      ctx.font = 'bold 15px system-ui, sans-serif';
       ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText('?', 0, size * 0.04);
-    }
-    ctx.restore();
-  }
-
-  // Kart als kleines 3D-Modell aus Quadern
-  const KART_BOXES = [
-    // [x0,x1, y0,y1, z0,z1, farbe] farbe: 'main' | 'dark' | 'tire' | 'seat' | hex
-    [-15, 15, -9, 9, 2, 6, 'dark'], // Boden
-    [-12, 11, -7.5, 7.5, 6, 8.5, 'main'], // Verkleidung
-    [12, 17, -10, 10, 2, 5, 'dark'], // Frontschuerze
-    [-17, -14, -10, 10, 9, 12, 'dark'], // Heckfluegel
-    [-16, -14, -5, -3, 6, 9, 'dark'],
-    [-16, -14, 3, 5, 6, 9, 'dark'],
-    [-14, -6, -13, -8.5, 0, 8, 'tire'], // Hinterraeder
-    [-14, -6, 8.5, 13, 0, 8, 'tire'],
-    [6, 12, -12, -8.5, 0, 6.5, 'tire'], // Vorderraeder
-    [6, 12, 8.5, 12, 0, 6.5, 'tire'],
-    [-9, -2, -5, 5, 8.5, 15, 'seat'], // Sitz / Fahrer
-    [2, 4, -2.5, 2.5, 8, 12, 'tire'], // Lenksaeule
-  ];
-  const FACES = [
-    // Eckindizes (x0/x1, y0/y1, z0/z1 als Bits) und Normale
-    [[0, 2, 6, 4], [-1, 0, 0]],
-    [[1, 5, 7, 3], [1, 0, 0]],
-    [[0, 4, 5, 1], [0, -1, 0]],
-    [[2, 3, 7, 6], [0, 1, 0]],
-    [[0, 1, 3, 2], [0, 0, -1]],
-    [[4, 6, 7, 5], [0, 0, 1]],
-  ];
-
-  function drawKart3D(cam, k, isMe, me) {
-    const col = COLORS[k.pl.slot];
-    const c = Math.cos(k.angle);
-    const s = Math.sin(k.angle);
-    const colors = { main: col.main, dark: col.dark, tire: '#1b1b1d', seat: '#2c2c32' };
-    const faces = [];
-    const steer = (k.steerVis || 0) * 0.4;
-    for (const b of KART_BOXES) {
-      const [x0, x1, y0, y1, z0, z1, cname] = b;
-      const isFrontWheel = cname === 'tire' && x0 === 6;
-      const cxw = (x0 + x1) / 2;
-      const cyw = (y0 + y1) / 2;
-      const corners = [];
-      for (let i = 0; i < 8; i++) {
-        let lx = i & 1 ? x1 : x0;
-        let ly = i & 2 ? y1 : y0;
-        const lz = i & 4 ? z1 : z0;
-        if (isFrontWheel) {
-          // Vorderrad mitlenken
-          const dx = lx - cxw;
-          const dy = ly - cyw;
-          lx = cxw + dx * Math.cos(steer) - dy * Math.sin(steer);
-          ly = cyw + dx * Math.sin(steer) + dy * Math.cos(steer);
-        }
-        const wx = k.x + lx * c - ly * s;
-        const wy = k.y + lx * s + ly * c;
-        corners.push([wx, wy, lz]);
-      }
-      const proj = corners.map((p) => cam.project(p[0], p[1], p[2]));
-      if (proj.some((p) => !p)) continue;
-      for (const [idx, n] of FACES) {
-        const nx = n[0] * c - n[1] * s;
-        const ny = n[0] * s + n[1] * c;
-        const nz = n[2];
-        const fc = idx.reduce((a, i) => [a[0] + corners[i][0] / 4, a[1] + corners[i][1] / 4, a[2] + corners[i][2] / 4], [0, 0, 0]);
-        const vx = fc[0] - cam.x;
-        const vy = fc[1] - cam.y;
-        const vz = fc[2] - cam.z;
-        if (nx * vx + ny * vy + nz * vz >= 0) continue; // Rueckseite
-        // Licht von schraeg oben
-        const light = 0.62 + 0.38 * Math.max(0, nz) + 0.18 * Math.max(0, nx * 0.6 - ny * 0.8);
-        faces.push({ z: cam.depth(fc[0], fc[1], fc[2]), pts: idx.map((i) => proj[i]), color: shade(colors[cname] || cname, light) });
-      }
-    }
-    faces.sort((a, b) => b.z - a.z);
-    const base = cam.project(k.x, k.y, 0);
-    ctx.globalAlpha = (k.pl.gone ? 0.5 : 1) * (base ? fogAlpha(base.z) : 1);
-    // Karts zwischen Kamera und eigenem Kart durchsichtig, damit sie nicht die Sicht versperren
-    if (!isMe && base && base.z < cam.depth(me.x, me.y, 0) - 12) ctx.globalAlpha *= 0.35;
-    if (k.spin > 0 && Math.floor(k.spin * 12) % 2 === 0) ctx.globalAlpha *= 0.6;
-    for (const f of faces) {
-      ctx.fillStyle = f.color;
-      fillPoly(f.pts);
-    }
-    // Helm
-    const hx = k.x - 5.5 * c;
-    const hy = k.y - 5.5 * s;
-    const hp = cam.project(hx, hy, 18);
-    if (hp) {
-      const r = 5.2 * hp.s;
-      ctx.fillStyle = '#fafafa';
-      ctx.beginPath();
-      ctx.arc(hp.x, hp.y, r, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = col.main;
-      ctx.fillRect(hp.x - r, hp.y - r * 0.15, r * 2, r * 0.3);
-      // Visier nur sichtbar, wenn das Kart zur Kamera schaut
-      const facing = Math.cos(k.angle) * cam.F[0] + Math.sin(k.angle) * cam.F[1];
-      if (facing < 0.2) {
-        ctx.fillStyle = '#222';
-        const off = -Math.sign(Math.cos(k.angle) * cam.R[0] + Math.sin(k.angle) * cam.R[1]) * 0;
-        ctx.beginPath();
-        ctx.ellipse(hp.x + off, hp.y - r * 0.05, r * 0.75 * Math.min(1, -facing + 0.5), r * 0.4, 0, 0, Math.PI * 2);
-        ctx.fill();
-      }
-    }
-    ctx.globalAlpha = 1;
-    // Namensschild ueber den anderen
-    if (!isMe) {
-      const tp = cam.project(k.x, k.y, 30);
-      if (tp && tp.z < 700 && base && base.z > cam.depth(me.x, me.y, 0) + 20) {
-        ctx.font = `bold ${Math.round(Math.max(11, Math.min(18, 14 * tp.s * 3)))}px system-ui, sans-serif`;
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'alphabetic';
-        ctx.lineWidth = 3;
-        ctx.strokeStyle = 'rgba(0,0,0,0.7)';
-        ctx.fillStyle = col.main;
-        ctx.strokeText(k.pl.name, tp.x, tp.y);
-        ctx.fillText(k.pl.name, tp.x, tp.y);
-      }
+      ctx.textBaseline = 'alphabetic';
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = 'rgba(0,0,0,0.7)';
+      ctx.fillStyle = COLORS[k.pl.slot].main;
+      ctx.strokeText(k.pl.name, vp.x + p.x, vp.y + p.y);
+      ctx.fillText(k.pl.name, vp.x + p.x, vp.y + p.y);
     }
   }
 
@@ -1477,36 +1055,55 @@
     }
   }
 
-  // ------------------------------------------------ Uebersichtskarte
+
+  // ------------------------------------------------ Karten von oben
   let miniMap = null;
-  function makeMiniMap(t) {
-    const c = document.createElement('canvas');
-    c.width = 480;
-    c.height = 270;
-    const g = c.getContext('2d');
-    g.scale(c.width / W, c.height / H);
+  let topDown = null;
+  function fitBounds(t, w, h, pad) {
+    const b = t.bounds;
+    const bw = b.x1 - b.x0;
+    const bh = b.y1 - b.y0;
+    const s = Math.min((w - pad * 2) / bw, (h - pad * 2) / bh);
+    return { s, ox: (w - bw * s) / 2 - b.x0 * s, oy: (h - bh * s) / 2 - b.y0 * s };
+  }
+  function paintTrackTop(g, t, f, withTrees) {
+    g.save();
+    g.translate(f.ox, f.oy);
+    g.scale(f.s, f.s);
     g.lineJoin = g.lineCap = 'round';
-    if (t.shortcut) {
-      g.strokeStyle = t.theme.dirt || '#8a6a3c';
-      g.lineWidth = t.shortcut.width;
-      strokePath(g, t.shortcut.points, false);
+    if (withTrees) {
+      g.fillStyle = 'rgba(20,60,25,0.55)';
+      for (const tr of t.trees) {
+        g.beginPath();
+        g.arc(tr.x, tr.y, 40 * tr.s, 0, Math.PI * 2);
+        g.fill();
+      }
     }
     g.strokeStyle = 'rgba(255,255,255,0.9)';
-    g.lineWidth = t.width + 26;
+    g.lineWidth = t.width + 40;
     strokePath(g, t.center, true);
     g.strokeStyle = '#3a3b41';
     g.lineWidth = t.width;
     strokePath(g, t.center, true);
-    // Startlinie
     const [sx, sy] = t.center[0];
     const [nx, ny] = t.normals[0];
     g.strokeStyle = '#fff';
-    g.lineWidth = 14;
+    g.lineWidth = 30;
     g.lineCap = 'butt';
     g.beginPath();
     g.moveTo(sx - (nx * t.width) / 2, sy - (ny * t.width) / 2);
     g.lineTo(sx + (nx * t.width) / 2, sy + (ny * t.width) / 2);
     g.stroke();
+    g.restore();
+  }
+  function makeMiniMap(t) {
+    const c = document.createElement('canvas');
+    c.width = 480;
+    c.height = 288;
+    const g = c.getContext('2d');
+    const f = fitBounds(t, c.width, c.height, 10);
+    paintTrackTop(g, t, f, false);
+    c.fit = f;
     return c;
   }
 
@@ -1517,25 +1114,25 @@
     roundRect(r.x - 8, r.y - 8, r.w + 16, r.h + 40, 14);
     ctx.fill();
     ctx.drawImage(miniMap, r.x, r.y, r.w, r.h);
-    const sx = r.w / W;
-    const sy = r.h / H;
-    // Items
+    const f = miniMap.fit;
+    const sx = r.w / miniMap.width;
+    const sy = r.h / miniMap.height;
+    const P = (x, y) => [r.x + (f.ox + x * f.s) * sx, r.y + (f.oy + y * f.s) * sy];
     for (const o of S.oils) {
+      const [x, y] = P(o.x, o.y);
       ctx.fillStyle = '#000';
       ctx.beginPath();
-      ctx.arc(r.x + o.x * sx, r.y + o.y * sy, 3, 0, Math.PI * 2);
+      ctx.arc(x, y, 3, 0, Math.PI * 2);
       ctx.fill();
     }
-    // Karts, Fuehrender zuletzt (oben)
     const ks = S.karts.slice().sort((a, b) => b.place - a.place);
     for (const k of ks) {
-      const x = r.x + k.x * sx;
-      const y = r.y + k.y * sy;
+      const [x, y] = P(k.x, k.y);
       ctx.fillStyle = COLORS[k.pl.slot].main;
       ctx.strokeStyle = '#fff';
       ctx.lineWidth = 2;
       ctx.beginPath();
-      ctx.arc(x, y, Math.max(5, r.w * 0.018), 0, Math.PI * 2);
+      ctx.arc(x, y, Math.max(5, r.w * 0.02), 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
     }
@@ -1547,96 +1144,36 @@
     ctx.restore();
   }
 
-  // ------------------------------------------------ Draufsicht (Lobby, 3. Spieler-Feld, ohne WebGL)
+  // Lobby-Hintergrund und 4. Feld bei 3 Spielern
   function drawTopDown(r) {
-    if (!layer) return;
-    const scale = Math.min(r.w / W, r.h / H);
-    const ox = r.x + (r.w - W * scale) / 2;
-    const oy = r.y + (r.h - H * scale) / 2;
-    ctx.drawImage(layer, ox, oy, W * scale, H * scale);
+    const t = currentTrack;
+    if (!t) return;
+    const key = t.id + ':' + Math.round(r.w) + 'x' + Math.round(r.h);
+    if (!topDown || topDown.key !== key) {
+      const c = document.createElement('canvas');
+      c.width = Math.round(r.w * view.dpr);
+      c.height = Math.round(r.h * view.dpr);
+      const g = c.getContext('2d');
+      g.scale(view.dpr, view.dpr);
+      g.fillStyle = t.theme.grass;
+      g.fillRect(0, 0, r.w, r.h);
+      g.fillStyle = t.theme.grass2;
+      for (let x = 0; x < r.w; x += 40) g.fillRect(x, 0, 20, r.h);
+      const f = fitBounds(t, r.w, r.h, 30);
+      paintTrackTop(g, t, f, true);
+      topDown = { key, c, f };
+    }
+    ctx.drawImage(topDown.c, r.x, r.y, r.w, r.h);
     if (S.phase === 'lobby') return;
-    ctx.save();
-    ctx.beginPath();
-    ctx.rect(r.x, r.y, r.w, r.h);
-    ctx.clip();
-    ctx.translate(ox, oy);
-    ctx.scale(scale, scale);
-    const now = performance.now() / 1000;
-    for (const b of S.boxes) {
-      if (!b.active) continue;
-      ctx.save();
-      ctx.translate(b.x, b.y);
-      ctx.rotate(now * 1.5);
-      ctx.fillStyle = `hsl(${(now * 120) % 360},85%,60%)`;
+    const f = topDown.f;
+    for (const k of S.karts) {
+      ctx.fillStyle = COLORS[k.pl.slot].main;
       ctx.strokeStyle = '#fff';
       ctx.lineWidth = 2;
       ctx.beginPath();
-      ctx.rect(-12, -12, 24, 24);
+      ctx.arc(r.x + f.ox + k.x * f.s, r.y + f.oy + k.y * f.s, 8, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
-      ctx.restore();
-    }
-    for (const o of S.oils) {
-      ctx.fillStyle = '#121214';
-      ctx.beginPath();
-      ctx.ellipse(o.x, o.y, o.r, o.r * 0.75, o.rot, 0, Math.PI * 2);
-      ctx.fill();
-    }
-    for (const p of S.particles) {
-      ctx.globalAlpha = Math.max(0, p.t / p.max);
-      ctx.fillStyle = p.c;
-      ctx.beginPath();
-      ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
-      ctx.fill();
-    }
-    ctx.globalAlpha = 1;
-    for (const k of S.karts) drawKartTop(k);
-    ctx.restore();
-  }
-
-  function drawKartTop(k) {
-    const col = COLORS[k.pl.slot];
-    ctx.save();
-    ctx.translate(k.x, k.y);
-    ctx.rotate(k.angle);
-    ctx.scale(1.2, 1.2);
-    ctx.fillStyle = '#1a1a1a';
-    ctx.fillRect(4, -13, 10, 6);
-    ctx.fillRect(4, 7, 10, 6);
-    ctx.fillRect(-15, -14, 10, 6);
-    ctx.fillRect(-15, 8, 10, 6);
-    ctx.fillStyle = col.dark;
-    roundRect(-15, -9, 31, 18, 6);
-    ctx.fill();
-    ctx.fillStyle = col.main;
-    roundRect(-13, -7.5, 27, 15, 5);
-    ctx.fill();
-    ctx.fillStyle = '#fff';
-    ctx.beginPath();
-    ctx.arc(-2, 0, 5.5, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.restore();
-  }
-
-  // ohne WebGL: einfache Leiste oben
-  function drawHudTopDown() {
-    const { cw } = view;
-    S.karts.forEach((k, i) => {
-      const bw = Math.min(260, cw / S.karts.length);
-      const x = (cw - bw * S.karts.length) / 2 + i * bw;
-      ctx.fillStyle = 'rgba(0,0,0,0.6)';
-      ctx.fillRect(x + 4, 8, bw - 8, 44);
-      ctx.fillStyle = COLORS[k.pl.slot].main;
-      ctx.font = 'bold 16px system-ui, sans-serif';
-      ctx.textAlign = 'left';
-      ctx.textBaseline = 'middle';
-      ctx.fillText(k.place + '. ' + k.pl.name + '  R' + Math.min(k.lap + 1, S.laps) + '/' + S.laps, x + 14, 30);
-    });
-    if (S.phase === 'countdown') {
-      ctx.font = '900 140px system-ui, sans-serif';
-      ctx.textAlign = 'center';
-      ctx.fillStyle = '#fff';
-      ctx.fillText(String(Math.ceil(S.countdown)), view.cw / 2, view.ch / 2);
     }
   }
 
@@ -1685,6 +1222,7 @@
     const s = t - m * 60;
     return m + ':' + (s < 10 ? '0' : '') + s.toFixed(2);
   }
+
 
   // ---------------------------------------------------------------- Lobby (DOM)
   const Lobby = {
@@ -1801,21 +1339,7 @@
     const g = c.getContext('2d');
     g.fillStyle = t.theme.grass;
     g.fillRect(0, 0, c.width, c.height);
-    g.save();
-    g.scale(c.width / W, c.height / H);
-    g.lineJoin = g.lineCap = 'round';
-    if (t.shortcut) {
-      g.strokeStyle = t.theme.dirt;
-      g.lineWidth = t.shortcut.width;
-      strokePath(g, t.shortcut.points, false);
-    }
-    g.strokeStyle = '#fff';
-    g.lineWidth = t.width + 30;
-    strokePath(g, t.center, true);
-    g.strokeStyle = t.theme.road;
-    g.lineWidth = t.width;
-    strokePath(g, t.center, true);
-    g.restore();
+    paintTrackTop(g, t, fitBounds(t, c.width, c.height, 6), false);
   }
 
   document.getElementById('start').onclick = () => startRace();

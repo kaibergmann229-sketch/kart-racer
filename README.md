@@ -1,6 +1,6 @@
-# Kart Racer
+# Grand Prix Racer
 
-Rennspiel fuer bis zu 4 Spieler im Browser. Jeder faehrt aus der Sicht hinter seinem eigenen Kart, im Splitscreen, mit einer Uebersichtskarte in der Mitte. Der Laptop oder ein TV ist der grosse Bildschirm, Handys und Gamepads sind die Controller.
+Formel-Rennspiel in 3D fuer bis zu 4 Spieler im Browser. Jeder faehrt aus der Sicht hinter seinem eigenen Rennwagen, im Splitscreen, mit einer Uebersichtskarte in der Mitte. Der Laptop oder ein TV ist der grosse Bildschirm, Handys und Gamepads sind die Controller.
 
 ## Spielen (Webseite)
 
@@ -26,11 +26,12 @@ Die Handys brauchen zum Verbinden kurz Internet (WLAN oder mobile Daten). Danach
 
 ## Regeln
 
-- 3 Strecken: Sonnen-Oval (leicht), Kurvenwald (kurvig), Schlangengrube (knifflig, mit Schotter-Abkuerzung).
-- Rasen bremst stark, Schotter etwas. Baeume und Felsen sind im Weg.
+- 3 Strecken, den Verlaeufen von Monza, Spa und Silverstone nachempfunden: lange Geraden, weite Kurven, Huegel und Taeler (Spa geht richtig bergauf und bergab).
+- Die Strecke ist von Reifenstapeln und Mauern begrenzt. Rasen bremst stark, bergauf wird man langsamer, bergab schneller.
+- Die Rennwagen sind eigene, generische Fahrzeuge ohne echte Teams, Marken oder Fahrer.
 - Drift: bei Tempo lenken und Drift halten. Die Leiste unten wird blau, dann orange. Loslassen gibt einen Mini-Turbo.
 - Item-Kisten (?) geben einen Turbo oder einen Oelfleck. Wer durch Oel faehrt, dreht sich.
-- Ist der Erste im Ziel, haben die anderen noch 25 Sekunden.
+- Ist der Erste im Ziel, haben die anderen noch 30 Sekunden.
 
 ## Ohne Internet spielen (optional)
 
@@ -42,7 +43,9 @@ Mit Python 3 geht es auch komplett offline: `server.py` starten (Windows: `start
 docs/                Webseite (GitHub Pages veroeffentlicht diesen Ordner)
   index.html         grosser Bildschirm
   pad.html           Handy-Controller
-  kart/              Strecken, Spiellogik, 3D-Ansicht (WebGL)
+  kart/tracks.js     Strecken (Verlauf, Hoehen, Landschaft)
+  kart/engine3d.js   3D-Grafik (WebGL): Gelaende, Strecke, Autos, Baeume
+  kart/game.js       Spiellogik, Splitscreen, HUD
   shared/net.js      Verbindung Host <-> Handys: WebRTC (Webseite) oder WebSocket (server.py)
   shared/input.js    Handy, Gamepad, Tastatur als ein virtueller Controller
   shared/sfx.js      Soundeffekte
@@ -51,4 +54,4 @@ docs/                Webseite (GitHub Pages veroeffentlicht diesen Ordner)
 server.py            optionaler Offline-Server, nur Python-Standardbibliothek
 ```
 
-`shared/` weiss nichts vom Kart-Spiel und ist fuer die naechsten Spiele gedacht.
+`shared/` weiss nichts vom Rennspiel und ist fuer die naechsten Spiele gedacht.
