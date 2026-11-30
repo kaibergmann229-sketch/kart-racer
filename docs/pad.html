@@ -1,0 +1,603 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<link rel="icon" href="data:,">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#16181d">
+<title>Kart Controller</title>
+<style>
+  :root { color-scheme: dark; --c: #888; --accent: #ffd23f; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+  html, body { margin: 0; height: 100%; background: #16181d; color: #f2f2f2; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; overflow: hidden; overscroll-behavior: none; touch-action: none; }
+  .screen { position: fixed; inset: 0; display: flex; flex-direction: column; padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+  .screen[hidden] { display: none; }
+  .center { align-items: center; justify-content: center; text-align: center; gap: 14px; padding: 24px; }
+  h1 { margin: 0; font-size: 28px; }
+  .muted { color: #9aa0ab; font-size: 14px; line-height: 1.45; }
+  .spinner { width: 42px; height: 42px; border: 4px solid rgba(255,255,255,0.15); border-top-color: var(--accent); border-radius: 50%; animation: spin 0.9s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* Top bar */
+  .bar { display: flex; align-items: center; gap: 10px; padding: 8px 12px; background: rgba(255,255,255,0.04); border-bottom: 3px solid var(--c); min-height: 50px; }
+  .dot { width: 22px; height: 22px; border-radius: 6px; background: var(--c); flex: none; }
+  .bar .name { font-weight: 700; font-size: 17px; }
+  .bar .stat { color: #c7cbd3; font-size: 15px; }
+  .bar .grow { flex: 1; }
+  .iconbtn { background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.12); color: #fff; border-radius: 10px; padding: 8px 12px; font: 600 14px system-ui; }
+  .iconbtn.on { background: var(--accent); color: #1a1a1a; border-color: var(--accent); }
+
+  /* Controller */
+  #pad { touch-action: none; }
+  .zones { flex: 1; display: grid; grid-template-columns: 1.1fr 1fr; gap: 10px; padding: 10px; min-height: 0; }
+  .zone { position: relative; border-radius: 18px; min-height: 0; }
+  .btn { position: absolute; display: flex; align-items: center; justify-content: center; flex-direction: column; border-radius: 18px; font-weight: 800; font-size: 20px; letter-spacing: 1px; color: #fff; background: rgba(255,255,255,0.08); border: 2px solid rgba(255,255,255,0.15); transition: transform 0.05s, background 0.05s; }
+  .btn small { font-size: 11px; font-weight: 600; opacity: 0.7; letter-spacing: 0.5px; margin-top: 4px; }
+  .btn.down { transform: scale(0.96); background: rgba(255,255,255,0.25); }
+  #steer { inset: 0; flex-direction: row; justify-content: space-between; padding: 0 22px; font-size: 44px; }
+  #steer .knob { position: absolute; top: 50%; left: 50%; width: 70px; height: 70px; margin: -35px 0 0 -35px; border-radius: 50%; background: var(--c); opacity: 0.85; pointer-events: none; transition: transform 0.03s; box-shadow: 0 4px 14px rgba(0,0,0,0.4); }
+  #steer .hint { position: absolute; bottom: 10px; left: 0; right: 0; text-align: center; font-size: 12px; font-weight: 600; opacity: 0.55; letter-spacing: 0.5px; }
+  #steer.tilt .arrows { opacity: 0.2; }
+  #b-gas { right: 0; top: 0; width: 56%; height: 64%; background: color-mix(in srgb, #36c463 40%, transparent); border-color: #36c463; font-size: 26px; }
+  #b-brake { right: 0; bottom: 0; width: 56%; height: 33%; background: color-mix(in srgb, #e8423a 30%, transparent); border-color: #e8423a; }
+  #b-item { left: 0; top: 0; width: 41%; height: 48%; background: color-mix(in srgb, var(--accent) 22%, transparent); border-color: var(--accent); }
+  #b-drift { left: 0; bottom: 0; width: 41%; height: 49%; background: color-mix(in srgb, #3b7ff0 30%, transparent); border-color: #3b7ff0; }
+  #b-gas.auto { opacity: 0.45; }
+  .zones[hidden] { display: none; }
+  .tiltzones { grid-template-columns: 1fr 0.75fr 1fr; }
+  #t-drift-l, #t-drift-r { inset: 0; background: color-mix(in srgb, #3b7ff0 32%, transparent); border-color: #3b7ff0; font-size: 30px; }
+  #t-item { left: 0; right: 0; top: 0; height: 42%; background: color-mix(in srgb, var(--accent) 22%, transparent); border-color: var(--accent); }
+  #t-brake { left: 0; right: 0; bottom: 0; height: 32%; background: color-mix(in srgb, #e8423a 30%, transparent); border-color: #e8423a; }
+  .wheel { position: absolute; left: 6%; right: 6%; top: 50%; height: 10px; border-radius: 6px; background: rgba(255,255,255,0.12); }
+  .wheel-knob { position: absolute; top: -7px; left: 50%; width: 24px; height: 24px; margin-left: -12px; border-radius: 50%; background: var(--c); transition: transform 0.03s; }
+  .wheel-label { position: absolute; left: 0; right: 0; top: 57%; text-align: center; font-size: 11px; font-weight: 600; opacity: 0.6; }
+  #mode-btn { font-size: 15px; padding: 8px 14px; }
+  .itemicon { width: 46px; height: 46px; margin-top: 4px; display: none; }
+  .itemicon.show { display: block; }
+  #cd { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 140px; font-weight: 900; pointer-events: none; text-shadow: 0 6px 20px rgba(0,0,0,0.6); }
+  #cd[hidden] { display: none; }
+  #rotate { position: fixed; left: 0; right: 0; bottom: 0; background: rgba(255,210,63,0.95); color: #1a1a1a; text-align: center; font-weight: 700; padding: 10px; font-size: 14px; display: none; }
+  @media (orientation: portrait) { #pad:not([hidden]) ~ #rotate { display: block; } .zones:not(.tiltzones) { grid-template-columns: 1fr; grid-template-rows: 1fr 1.3fr; } }
+
+  /* Lobby & Ergebnis */
+  .panel { flex: 1; overflow: auto; padding: 18px; display: flex; flex-direction: column; gap: 16px; align-items: center; justify-content: center; text-align: center; touch-action: pan-y; }
+  .big { background: var(--accent); color: #1a1a1a; border: none; border-radius: 14px; padding: 18px 36px; font: 800 22px system-ui; min-width: 240px; }
+  .big:active { transform: scale(0.97); }
+  .sec { background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.15); color: #fff; border-radius: 12px; padding: 12px 18px; font: 700 18px system-ui; }
+  .pick { display: flex; align-items: center; gap: 12px; }
+  .pick .val { min-width: 180px; font-size: 20px; font-weight: 700; }
+  input#name { background: rgba(255,255,255,0.08); border: 2px solid var(--c); color: #fff; border-radius: 12px; padding: 10px 14px; font: 700 20px system-ui; width: 220px; text-align: center; -webkit-user-select: text; user-select: text; }
+  .you { font-size: 15px; color: #c7cbd3; }
+  .you b { color: var(--c); }
+  .place { font-size: 96px; font-weight: 900; color: var(--c); line-height: 1; }
+  .row { display: flex; gap: 12px; flex-wrap: wrap; justify-content: center; }
+  dialog { background: #20232a; color: #fff; border: 1px solid rgba(255,255,255,0.15); border-radius: 16px; padding: 20px; max-width: 420px; }
+  dialog::backdrop { background: rgba(0,0,0,0.6); }
+  dialog label { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 10px 0; border-bottom: 1px solid rgba(255,255,255,0.08); font-size: 16px; }
+  dialog input[type=checkbox] { width: 24px; height: 24px; }
+  #tilt-msg { font-size: 13px; color: #ffb74d; margin-top: 8px; word-break: break-all; }
+</style>
+</head>
+<body>
+
+<!-- Verbinden -->
+<div id="s-wait" class="screen center">
+  <div class="spinner"></div>
+  <h1 id="wait-title">Verbinde...</h1>
+  <div class="muted" id="wait-text">Ist das Handy im selben WLAN oder Hotspot wie der Laptop?</div>
+  <div id="code-entry" class="row" hidden>
+    <input id="code" maxlength="5" autocomplete="off" autocapitalize="characters" placeholder="CODE" style="background:rgba(255,255,255,0.08);border:2px solid #ffd23f;color:#fff;border-radius:12px;padding:10px 14px;font:800 24px ui-monospace,monospace;width:150px;text-align:center;letter-spacing:4px;-webkit-user-select:text;user-select:text">
+    <button class="big" id="code-go" style="min-width:0">Los</button>
+  </div>
+</div>
+
+<!-- Lobby -->
+<div id="s-lobby" class="screen" hidden>
+  <div class="bar"><div class="dot"></div><div class="name" data-name></div><div class="grow"></div><button class="iconbtn" data-settings>Einstellungen</button></div>
+  <div class="panel">
+    <div class="you" id="you"></div>
+    <input id="name" maxlength="12" autocomplete="off" placeholder="Dein Name">
+    <div class="pick"><button class="sec" data-cmd="track-">&#9664;</button><div class="val" id="track"></div><button class="sec" data-cmd="track+">&#9654;</button></div>
+    <div class="pick"><button class="sec" data-cmd="laps-">-</button><div class="val" id="laps"></div><button class="sec" data-cmd="laps+">+</button></div>
+    <button class="big" data-cmd="start">Rennen starten</button>
+    <div class="muted">Tipp: Handy quer halten. Unter Einstellungen gibt es Auto-Gas und Neigen.</div>
+  </div>
+</div>
+
+<!-- Controller -->
+<div id="pad" class="screen" hidden>
+  <div class="bar"><div class="dot"></div><div class="name" data-name></div><div class="stat" id="stat"></div><div class="grow"></div><button class="iconbtn" id="mode-btn">Neigen: aus</button><button class="iconbtn" data-settings>&#9881;</button></div>
+  <div class="zones" id="touchzones">
+    <div class="zone"><div class="btn" id="steer"><span class="arrows">&#9664;</span><span class="arrows">&#9654;</span><div class="knob"></div><div class="hint" id="steer-hint">Daumen hier: links / rechts</div></div></div>
+    <div class="zone">
+      <div class="btn" id="b-item">ITEM<svg class="itemicon" viewBox="0 0 40 40"></svg></div>
+      <div class="btn" id="b-drift">DRIFT<small>halten + lenken</small></div>
+      <div class="btn" id="b-gas">GAS</div>
+      <div class="btn" id="b-brake">BREMSE</div>
+    </div>
+  </div>
+  <div class="zones tiltzones" id="tiltzones" hidden>
+    <div class="zone"><div class="btn" id="t-drift-l">DRIFT<small>halten</small></div></div>
+    <div class="zone">
+      <div class="btn" id="t-item">ITEM<svg class="itemicon" viewBox="0 0 40 40"></svg></div>
+      <div class="wheel"><div class="wheel-knob" id="wheel-knob"></div></div>
+      <div class="wheel-label">Handy neigen zum Lenken &middot; Gas automatisch</div>
+      <div class="btn" id="t-brake">BREMSE</div>
+    </div>
+    <div class="zone"><div class="btn" id="t-drift-r">DRIFT<small>halten</small></div></div>
+  </div>
+</div>
+
+<!-- Ergebnis -->
+<div id="s-results" class="screen" hidden>
+  <div class="bar"><div class="dot"></div><div class="name" data-name></div></div>
+  <div class="panel">
+    <div class="muted">Dein Platz</div>
+    <div class="place" id="res-place"></div>
+    <div class="row"><button class="big" data-cmd="start">Nochmal</button><button class="sec" data-cmd="lobby">Zur Lobby</button></div>
+  </div>
+</div>
+
+<!-- Zuschauer -->
+<div id="s-spectate" class="screen center" hidden>
+  <h1 id="spec-title">Rennen laeuft</h1>
+  <div class="muted" id="spec-text">Du bist beim naechsten Rennen dabei.</div>
+</div>
+
+<div id="cd" hidden></div>
+<div id="rotate">Handy quer halten fuer die beste Steuerung</div>
+
+<dialog id="settings">
+  <h3 style="margin-top:0">Einstellungen</h3>
+  <label>Auto-Gas (immer Gas, Bremse bremst) <input type="checkbox" id="opt-auto"></label>
+  <label>Lenken durch Neigen <input type="checkbox" id="opt-tilt"></label>
+  <label>Neigen umkehren <input type="checkbox" id="opt-invert"></label>
+  <label>Neige-Empfindlichkeit <input type="range" id="opt-sens" min="10" max="45" step="1" style="width:130px"></label>
+  <div id="tilt-msg"></div>
+  <div class="row" style="margin-top:16px"><button class="sec" id="calib">Mitte neu setzen</button><button class="sec" id="fs">Vollbild</button><button class="big" id="close-settings" style="min-width:0;padding:12px 24px;font-size:18px">OK</button></div>
+</dialog>
+
+<script src="shared/peerjs.min.js"></script>
+<script src="shared/net.js"></script>
+<script>
+(function () {
+  'use strict';
+  const $ = (s) => document.querySelector(s);
+  const $$ = (s) => [...document.querySelectorAll(s)];
+
+  // ------------------------------------------------------------ Einstellungen
+  const opts = {
+    auto: localStorage.getItem('kart.auto') === '1',
+    tilt: localStorage.getItem('kart.tilt') === '1',
+    invert: localStorage.getItem('kart.invert') === '1',
+    sens: Number(localStorage.getItem('kart.sens') || 25),
+  };
+  let name = localStorage.getItem('party.name') || '';
+  let st = { phase: 'lobby', joined: false };
+
+  // ------------------------------------------------------------ Verbindung
+  const pad = new PartyPad({
+    onStatus: (s) => {
+      if (s === 'ready') {
+        pad.send({ k: 'hi', name });
+      }
+      render();
+    },
+    onMessage: (d) => {
+      if (d.k === 'st') {
+        const prevPhase = st.phase;
+        st = d;
+        if (d.name && !name) {
+          // Server hat uns einen Namen gegeben
+        }
+        if (prevPhase !== d.phase && d.phase === 'race' && navigator.vibrate) navigator.vibrate(150);
+        render();
+      } else if (d.k === 'buzz') {
+        if (navigator.vibrate) navigator.vibrate(d.ms || 100);
+      }
+    },
+  });
+
+  function show(id) {
+    for (const s of ['s-wait', 's-lobby', 'pad', 's-results', 's-spectate']) $('#' + s).hidden = s !== id;
+  }
+
+  function render() {
+    document.documentElement.style.setProperty('--c', st.color || '#888');
+    $$('[data-name]').forEach((e) => (e.textContent = st.name || name || 'Spieler'));
+    if (pad.status !== 'ready') {
+      show('s-wait');
+      $('#cd').hidden = true;
+      $('#code-entry').hidden = pad.status !== 'noroom';
+      $('.spinner').hidden = pad.status === 'noroom';
+      if (pad.status === 'nohost') {
+        $('#wait-title').textContent = 'Warte auf den grossen Bildschirm';
+        $('#wait-text').textContent = 'Ist die Spielseite am Laptop offen? Sonst den QR-Code dort neu scannen.';
+      } else if (pad.status === 'noroom') {
+        $('#wait-title').textContent = 'Code eingeben';
+        $('#wait-text').textContent = 'Den Raumcode vom grossen Bildschirm eintippen oder den QR-Code scannen.';
+      } else if (pad.status === 'offline') {
+        $('#wait-title').textContent = 'Keine Internetverbindung';
+        $('#wait-text').textContent = 'Zum Verbinden braucht das Handy kurz Internet (WLAN oder mobile Daten). Neuer Versuch laeuft...';
+      } else {
+        $('#wait-title').textContent = 'Verbinde...';
+        $('#wait-text').textContent = 'Ist das Handy im selben WLAN oder Hotspot wie der Laptop?';
+      }
+      return;
+    }
+    if (!st.joined) {
+      show('s-spectate');
+      $('#cd').hidden = true;
+      if (st.full) {
+        $('#spec-title').textContent = 'Alle 4 Plaetze sind belegt';
+        $('#spec-text').textContent = 'Sobald ein Platz frei wird, bist du dabei.';
+      } else if (st.phase === 'lobby') {
+        $('#spec-title').textContent = 'Einen Moment...';
+        $('#spec-text').textContent = '';
+        pad.send({ k: 'hi', name });
+      } else {
+        $('#spec-title').textContent = 'Rennen laeuft';
+        $('#spec-text').textContent = 'Du bist beim naechsten Rennen dabei.';
+      }
+      return;
+    }
+    if (st.phase === 'lobby') {
+      show('s-lobby');
+      $('#you').innerHTML = 'Du bist <b>Spieler ' + (st.slot + 1) + '</b> &middot; ' + st.count + ' von 4 dabei';
+      if (document.activeElement !== $('#name')) $('#name').value = st.name || name;
+      $('#track').textContent = st.track;
+      $('#laps').textContent = st.laps + (st.laps === 1 ? ' Runde' : ' Runden');
+      $('#cd').hidden = true;
+    } else if (st.phase === 'countdown' || st.phase === 'race') {
+      show('pad');
+      $('#cd').hidden = st.phase !== 'countdown' || !st.cd;
+      $('#cd').textContent = st.cd;
+      $('#stat').textContent = st.finished ? 'Im Ziel! Platz ' + st.place : 'Runde ' + st.lap + '/' + st.laps + ' · Platz ' + st.place;
+      renderItem(st.item);
+    } else if (st.phase === 'results') {
+      show('s-results');
+      $('#cd').hidden = true;
+      $('#res-place').textContent = st.place + '.';
+    }
+  }
+
+  function renderItem(item) {
+    for (const svg of document.querySelectorAll('.itemicon')) {
+      if (svg.dataset.item === String(item)) continue;
+      svg.dataset.item = String(item);
+      if (item === 'boost') svg.innerHTML = '<polygon points="23,3 9,22 18,22 15,37 31,16 21,16" fill="#ffb22e"/>';
+      else if (item === 'oil') svg.innerHTML = '<ellipse cx="20" cy="22" rx="15" ry="10" fill="#0d0d0f" stroke="#555"/><ellipse cx="15" cy="19" rx="5" ry="2" fill="#a06eff" opacity="0.7"/>';
+      else svg.innerHTML = '';
+      svg.classList.toggle('show', !!item);
+    }
+  }
+
+  $('#code-go').onclick = () => {
+    const c = $('#code').value.trim().toUpperCase().replace(/[^A-Z]/g, '');
+    if (c.length >= 4) location.search = '?room=' + c;
+  };
+  $('#code').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') $('#code-go').click();
+  });
+
+  // ------------------------------------------------------------ Lobby-Knoepfe
+  document.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-cmd]');
+    if (b) {
+      pad.send({ k: 'cmd', c: b.dataset.cmd });
+      if (navigator.vibrate) navigator.vibrate(15);
+    }
+    if (e.target.closest('[data-settings]')) openSettings();
+  });
+  $('#name').addEventListener('input', () => {
+    name = $('#name').value.trim().slice(0, 12);
+    localStorage.setItem('party.name', name);
+    pad.send({ k: 'name', name });
+  });
+  $('#name').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') $('#name').blur();
+  });
+
+  // ------------------------------------------------------------ Controller-Eingaben
+  // Mehrere Finger: jeder Zeiger wird gegen alle Knoepfe getestet
+  const pointers = new Map(); // pointerId -> {x, y, start}
+  const ctl = { x: 0, a: 0, b: 0, c: 0, d: 0, start: 0 };
+  const counters = { d: 0, start: 0, a: 0, b: 0, c: 0 };
+  let tiltSteer = 0;
+  const btns = {
+    item: $('#b-item'), drift: $('#b-drift'), gas: $('#b-gas'), brake: $('#b-brake'), steer: $('#steer'),
+    driftL: $('#t-drift-l'), driftR: $('#t-drift-r'), titem: $('#t-item'), tbrake: $('#t-brake'),
+  };
+  let rects = {};
+  function measure() {
+    for (const [k, el] of Object.entries(btns)) rects[k] = el.getBoundingClientRect();
+  }
+  addEventListener('resize', () => setTimeout(measure, 100));
+  addEventListener('orientationchange', () => setTimeout(measure, 300));
+
+  function hit(r, x, y) {
+    return x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
+  }
+
+  let steerPointer = null;
+  function recompute() {
+    const down = { item: false, drift: false, gas: false, brake: false };
+    let steer = 0;
+    let steerSeen = false;
+    if (opts.tilt) {
+      // Neige-Modus: zwei grosse Drift-Flaechen, Item, Bremse, Gas automatisch
+      const td = { driftL: false, driftR: false, titem: false, tbrake: false };
+      for (const p of pointers.values()) for (const k of Object.keys(td)) if (rects[k] && hit(rects[k], p.x, p.y)) td[k] = true;
+      for (const k of Object.keys(td)) btns[k].classList.toggle('down', td[k]);
+      const prevD = ctl.d;
+      ctl.x = Math.abs(tiltSteer) < 0.04 ? 0 : tiltSteer;
+      ctl.b = td.tbrake ? 1 : 0;
+      ctl.a = td.tbrake ? 0 : 1;
+      ctl.c = td.driftL || td.driftR ? 1 : 0;
+      ctl.d = td.titem ? 1 : 0;
+      if (ctl.d && !prevD) {
+        counters.d++;
+        if (navigator.vibrate) navigator.vibrate(20);
+      }
+      const wr = document.querySelector('.wheel').getBoundingClientRect();
+      $('#wheel-knob').style.transform = 'translateX(' + ctl.x * wr.width * 0.45 + 'px)';
+      sendNow();
+      return;
+    }
+    for (const [id, p] of pointers) {
+      // Lenk-Finger bleibt Lenk-Finger, auch wenn er aus dem Feld rutscht
+      if (id === steerPointer && !opts.tilt) {
+        const r = rects.steer;
+        const cx = r.left + r.width / 2;
+        steer = Math.max(-1, Math.min(1, (p.x - cx) / (r.width * 0.36)));
+        steerSeen = true;
+        continue;
+      }
+      for (const k of Object.keys(down)) if (rects[k] && hit(rects[k], p.x, p.y)) down[k] = true;
+      if (opts.tilt && rects.steer && hit(rects.steer, p.x, p.y)) down.drift = true; // im Neige-Modus: linke Flaeche = Drift
+    }
+    if (opts.tilt) steer = tiltSteer;
+    else if (!steerSeen) steer = 0;
+
+    const prevD = ctl.d;
+    ctl.x = Math.abs(steer) < 0.06 ? 0 : steer;
+    ctl.a = opts.auto ? (down.brake ? 0 : 1) : down.gas ? 1 : 0;
+    ctl.b = down.brake ? 1 : 0;
+    ctl.c = down.drift ? 1 : 0;
+    ctl.d = down.item ? 1 : 0;
+    if (ctl.d && !prevD) {
+      counters.d++;
+      if (navigator.vibrate) navigator.vibrate(20);
+    }
+    for (const k of Object.keys(down)) btns[k].classList.toggle('down', down[k]);
+    btns.gas.classList.toggle('auto', opts.auto);
+    const knob = btns.steer.querySelector('.knob');
+    const r = rects.steer;
+    if (r) knob.style.transform = 'translateX(' + ctl.x * r.width * 0.36 + 'px)';
+    sendNow();
+  }
+
+  const padEl = $('#pad');
+  padEl.addEventListener('pointerdown', (e) => {
+    if (e.target.closest('[data-settings]') || e.target.closest('#mode-btn')) return;
+    e.preventDefault();
+    if (!rects.steer || rects.steer.width === 0) measure();
+    pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (!opts.tilt && rects.steer && hit(rects.steer, e.clientX, e.clientY) && steerPointer === null) steerPointer = e.pointerId;
+    try { padEl.setPointerCapture(e.pointerId); } catch (err) {}
+    wake();
+    recompute();
+  });
+  padEl.addEventListener('pointermove', (e) => {
+    const p = pointers.get(e.pointerId);
+    if (!p) return;
+    p.x = e.clientX;
+    p.y = e.clientY;
+    recompute();
+  });
+  const up = (e) => {
+    pointers.delete(e.pointerId);
+    if (steerPointer === e.pointerId) steerPointer = null;
+    recompute();
+  };
+  padEl.addEventListener('pointerup', up);
+  padEl.addEventListener('pointercancel', up);
+  padEl.addEventListener('lostpointercapture', up);
+  padEl.addEventListener('contextmenu', (e) => e.preventDefault());
+
+  let lastSent = '';
+  let lastSentAt = 0;
+  function sendNow(force) {
+    const msg = { k: 'in', x: +ctl.x.toFixed(3), a: ctl.a, b: ctl.b, c: ctl.c, d: ctl.d, start: 0, n: { d: counters.d } };
+    const s = JSON.stringify(msg);
+    const now = performance.now();
+    if (!force && s === lastSent && now - lastSentAt < 100) return;
+    if (!force && s !== lastSent && now - lastSentAt < 16 && !(ctl.d && !JSON.parse(lastSent || '{}').d)) {
+      // Drosseln auf ~60 Nachrichten/s, Item-Druck geht immer sofort raus
+      clearTimeout(sendNow._t);
+      sendNow._t = setTimeout(() => sendNow(true), 16);
+      return;
+    }
+    lastSent = s;
+    lastSentAt = now;
+    pad.send(msg);
+  }
+  setInterval(() => {
+    if (!$('#pad').hidden) {
+      if (opts.tilt) recompute();
+      else sendNow();
+    }
+  }, 50);
+
+  // ------------------------------------------------------------ Neigen
+  let tiltZero = 0;
+  let rawTilt = 0;
+  let tiltActive = false;
+  function screenAngle() {
+    if (screen.orientation && typeof screen.orientation.angle === 'number') return screen.orientation.angle;
+    return typeof window.orientation === 'number' ? window.orientation : 0;
+  }
+  function onOrient(e) {
+    if (e.beta == null) return;
+    tiltActive = true;
+    const b = (e.beta * Math.PI) / 180;
+    const g = (e.gamma * Math.PI) / 180;
+    // "Oben"-Vektor im Geraete-Koordinatensystem
+    const ux = -Math.sin(g) * Math.cos(b);
+    const uy = Math.sin(b);
+    const a = ((screenAngle() % 360) + 360) % 360;
+    let v;
+    if (a === 90) v = uy;
+    else if (a === 270) v = -uy;
+    else if (a === 180) v = ux;
+    else v = -ux;
+    rawTilt = (Math.asin(Math.max(-1, Math.min(1, v))) * 180) / Math.PI;
+    let deg = rawTilt - tiltZero;
+    if (opts.invert) deg = -deg;
+    let s = deg / opts.sens;
+    if (Math.abs(deg) < 2) s = 0;
+    tiltSteer = Math.max(-1, Math.min(1, s));
+    const knob = btns.steer.querySelector('.knob');
+    if (rects.steer && opts.tilt) knob.style.transform = 'translateX(' + tiltSteer * rects.steer.width * 0.36 + 'px)';
+  }
+
+  async function enableTilt() {
+    const msg = $('#tilt-msg');
+    msg.textContent = '';
+    if (!window.isSecureContext) {
+      const httpsUrl = 'https://' + location.hostname + ':8443/pad' + (pad.room ? '?room=' + pad.room : '');
+      msg.innerHTML = 'Neigen geht nur ueber die sichere Adresse. Oeffne <a style="color:#ffd23f" href="' + httpsUrl + '">' + httpsUrl + '</a> und bestaetige die Warnung (Erweitert / Trotzdem fortfahren).';
+      return false;
+    }
+    if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
+      try {
+        const r = await DeviceOrientationEvent.requestPermission();
+        if (r !== 'granted') {
+          msg.textContent = 'Zugriff auf den Bewegungssensor wurde abgelehnt.';
+          return false;
+        }
+      } catch (e) {
+        msg.textContent = 'Bitte nochmal tippen, um den Sensor zu erlauben.';
+        return false;
+      }
+    }
+    window.addEventListener('deviceorientation', onOrient);
+    setTimeout(() => {
+      if (!tiltActive) msg.textContent = 'Dieses Handy liefert keine Neigungsdaten.';
+      else tiltZero = 0;
+    }, 1200);
+    return true;
+  }
+
+  function applyTiltUi() {
+    btns.steer.classList.toggle('tilt', opts.tilt);
+    $('#touchzones').hidden = opts.tilt;
+    $('#tiltzones').hidden = !opts.tilt;
+    const mb = $('#mode-btn');
+    mb.textContent = opts.tilt ? 'Neigen: an' : 'Neigen: aus';
+    mb.classList.toggle('on', opts.tilt);
+    setTimeout(measure, 30);
+    $('#steer-hint').textContent = opts.tilt ? 'Neigen zum Lenken · hier tippen = Drift' : 'Daumen hier: links / rechts';
+  }
+
+  // ------------------------------------------------------------ Einstellungen-Dialog
+  const dlg = $('#settings');
+  function openSettings() {
+    $('#opt-auto').checked = opts.auto;
+    $('#opt-tilt').checked = opts.tilt;
+    $('#opt-invert').checked = opts.invert;
+    $('#opt-sens').value = opts.sens;
+    if (dlg.showModal) dlg.showModal();
+    else dlg.setAttribute('open', '');
+  }
+  $('#close-settings').onclick = () => {
+    dlg.close ? dlg.close() : dlg.removeAttribute('open');
+    setTimeout(measure, 50);
+  };
+  $('#opt-auto').onchange = (e) => {
+    opts.auto = e.target.checked;
+    localStorage.setItem('kart.auto', opts.auto ? '1' : '0');
+    recompute();
+  };
+  $('#opt-tilt').onchange = async (e) => {
+    if (e.target.checked) {
+      const ok = await enableTilt();
+      if (!ok) e.target.checked = false;
+      opts.tilt = e.target.checked;
+    } else opts.tilt = false;
+    localStorage.setItem('kart.tilt', opts.tilt ? '1' : '0');
+    applyTiltUi();
+  };
+  $('#opt-invert').onchange = (e) => {
+    opts.invert = e.target.checked;
+    localStorage.setItem('kart.invert', opts.invert ? '1' : '0');
+  };
+  $('#opt-sens').oninput = (e) => {
+    opts.sens = Number(e.target.value);
+    localStorage.setItem('kart.sens', opts.sens);
+  };
+  $('#calib').onclick = () => {
+    tiltZero = rawTilt;
+  };
+  $('#fs').onclick = () => {
+    const el = document.documentElement;
+    if (document.fullscreenElement) document.exitFullscreen();
+    else if (el.requestFullscreen) el.requestFullscreen().then(() => screen.orientation && screen.orientation.lock && screen.orientation.lock('landscape').catch(() => {})).catch(() => {});
+  };
+
+  $('#mode-btn').onclick = async () => {
+    if (!opts.tilt) {
+      const ok = await enableTilt();
+      if (!ok) {
+        openSettings();
+        return;
+      }
+      opts.tilt = true;
+      tiltZero = 0;
+    } else opts.tilt = false;
+    localStorage.setItem('kart.tilt', opts.tilt ? '1' : '0');
+    applyTiltUi();
+    recompute();
+  };
+
+  // Neigen war schon aktiv: nach Neuladen wieder einschalten (iOS braucht dafuer einen Tipp)
+  if (opts.tilt) {
+    if (window.isSecureContext && !(typeof DeviceOrientationEvent !== 'undefined' && DeviceOrientationEvent.requestPermission)) enableTilt();
+    else {
+      opts.tilt = false;
+      // iOS: beim ersten Tipp erneut fragen
+      const once = async () => {
+        removeEventListener('pointerdown', once);
+        if (await enableTilt()) {
+          opts.tilt = true;
+          applyTiltUi();
+        }
+      };
+      if (window.isSecureContext) addEventListener('pointerdown', once);
+      else localStorage.setItem('kart.tilt', '0');
+    }
+  }
+  applyTiltUi();
+
+  // ------------------------------------------------------------ Bildschirm anlassen
+  let lock = null;
+  async function wake() {
+    if (lock || !navigator.wakeLock) return;
+    try {
+      lock = await navigator.wakeLock.request('screen');
+      lock.addEventListener('release', () => (lock = null));
+    } catch (e) {}
+  }
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') wake();
+  });
+
+  render();
+  setTimeout(measure, 100);
+  new MutationObserver(() => setTimeout(measure, 30)).observe($('#pad'), { attributes: true, attributeFilter: ['hidden'] });
+})();
+</script>
+</body>
+</html>
