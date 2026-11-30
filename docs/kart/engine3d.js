@@ -278,7 +278,7 @@ void main(){
       g.fill();
     });
     add('shadow', (g, s) => {
-      g.fillStyle = 'rgba(0,0,0,0.5)';
+      g.fillStyle = 'rgba(0,0,0,0.38)';
       g.beginPath();
       g.ellipse(s * 0.5, s * 0.5, s * 0.46, s * 0.4, 0, 0, Math.PI * 2);
       g.fill();

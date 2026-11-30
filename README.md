@@ -12,26 +12,30 @@ Die Handys brauchen zum Verbinden kurz Internet (WLAN oder mobile Daten). Danach
 
 ## Steuerung
 
-| Controller | Mitmachen | Lenken | Gas | Bremse | Drift | Item |
-|---|---|---|---|---|---|---|
-| Handy, Tasten | QR-Code scannen | linker Daumen | GAS | BREMSE | DRIFT halten | ITEM |
-| Handy, Neigen | oben "Neigen: an" | Handy kippen wie ein Lenkrad | automatisch | BREMSE | eine der zwei grossen DRIFT-Flaechen | ITEM |
-| Gamepad | `A` | Stick / Steuerkreuz | `A` oder `RT` | `B` oder `LT` | `X` oder `RB` | `Y` oder `LB` |
-| Tastatur 1 | `W` | `A` / `D` | `W` | `S` | `Shift` links oder `E` | `Q` oder Leertaste |
-| Tastatur 2 | Pfeil hoch | Pfeile | Pfeil hoch | Pfeil runter | `Shift` rechts oder `.` | `Enter` |
+| Controller | Mitmachen | Lenken | Gas | Bremse |
+|---|---|---|---|---|
+| Handy, Neigen | oben "Neigen: an" | Handy kippen wie ein Lenkrad | rechte Bildschirmhaelfte | linke Bildschirmhaelfte |
+| Handy, Tasten | QR-Code scannen | linker Daumen | GAS | BREMSE |
+| Gamepad | `A` | Stick / Steuerkreuz | `RT` oder `A` | `LT` oder `B` |
+| Tastatur 1 | `W` | `A` / `D` | `W` | `S` |
+| Tastatur 2 | Pfeil hoch | Pfeile | Pfeil hoch | Pfeil runter |
 
-- Am Handy unter dem Zahnrad: Auto-Gas, "Mitte neu setzen" fuers Neigen, Empfindlichkeit, "Neigen umkehren".
-- Lobby: Strecke und Runden waehlen, starten per Knopf, am Handy oder mit `Start` am Gamepad.
+- Am Handy unter dem Zahnrad: Auto-Gas (fuer Einsteiger), "Mitte neu setzen" fuers Neigen, Empfindlichkeit, "Neigen umkehren".
+- Lobby: Modus, Strecke und Runden waehlen, starten per Knopf, am Handy oder mit `Start` am Gamepad.
 - Im Rennen: `Esc` zweimal = abbrechen.
 
-## Regeln
+## Modi
 
-- 3 Strecken, den Verlaeufen von Monza, Spa und Silverstone nachempfunden: lange Geraden, weite Kurven, Huegel und Taeler (Spa geht richtig bergauf und bergab).
-- Die Strecke ist von Reifenstapeln und Mauern begrenzt. Rasen bremst stark, bergauf wird man langsamer, bergab schneller.
-- Die Rennwagen sind eigene, generische Fahrzeuge ohne echte Teams, Marken oder Fahrer.
-- Drift: bei Tempo lenken und Drift halten. Die Leiste unten wird blau, dann orange. Loslassen gibt einen Mini-Turbo.
-- Item-Kisten (?) geben einen Turbo oder einen Oelfleck. Wer durch Oel faehrt, dreht sich.
-- Ist der Erste im Ziel, haben die anderen noch 30 Sekunden.
+- **Rennen**: Start aus der Startaufstellung, wer zuerst alle Runden schafft, gewinnt. Ist der Erste im Ziel, haben die anderen noch 30 Sekunden.
+- **Qualifying**: Start vor der letzten Kurve. Ab der Ziellinie laeuft die Zeit, die schnellste Runde von Ziellinie zu Ziellinie gewinnt. Die Autos fahren durcheinander durch, keiner kann den anderen blockieren.
+
+## Strecken und Fahrgefuehl
+
+- Monza, Spa und Silverstone: Verlauf nach echten Streckendaten ([bacinger/f1-circuits](https://github.com/bacinger/f1-circuits), MIT), Hoehen und Gelaende nach echten Hoehendaten (Terrain Tiles, AWS Open Data). Spa hat rund 100 m Hoehenunterschied, mit Eau Rouge und Raidillon bergauf. Die Strecken sind etwa halb so lang wie im Original, damit eine Runde ungefaehr eine Minute dauert.
+- Bis ca. 345 km/h. Vor engen Kurven muss man bremsen: wer zu schnell ist, schiebt nach aussen und radiert. Mit mehr Tempo gibt es mehr Abtrieb.
+- Rasen bremst stark, bergauf wird man langsamer, bergab schneller. Reifenstapel und Mauern begrenzen die Strecke.
+- Motorgeraeusch je Auto (bei 2 Spielern links und rechts im Stereo), Reifenquietschen am Haftlimit.
+- Eigene, generische Rennwagen ohne echte Teams, Marken oder Fahrer.
 
 ## Ohne Internet spielen (optional)
 
@@ -43,7 +47,8 @@ Mit Python 3 geht es auch komplett offline: `server.py` starten (Windows: `start
 docs/                Webseite (GitHub Pages veroeffentlicht diesen Ordner)
   index.html         grosser Bildschirm
   pad.html           Handy-Controller
-  kart/tracks.js     Strecken (Verlauf, Hoehen, Landschaft)
+  kart/trackdata.js  echte Streckenverlaeufe und Hoehen (per Skript erzeugt)
+  kart/tracks.js     Strecken aufbauen (Fahrbahn, Gelaende, Baeume, Tribuenen)
   kart/engine3d.js   3D-Grafik (WebGL): Gelaende, Strecke, Autos, Baeume
   kart/game.js       Spiellogik, Splitscreen, HUD
   shared/net.js      Verbindung Host <-> Handys: WebRTC (Webseite) oder WebSocket (server.py)

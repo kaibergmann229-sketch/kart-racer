@@ -55,7 +55,79 @@
     src.start(t);
   }
 
+  // Dauerton fuer einen Motor: Drehzahl 0..1, Last 0..1, Rutschen 0..1, Lautstaerke, Stereo -1..1
+  let noiseBuf = null;
+  function engine() {
+    const c = ensure();
+    if (!c) return null;
+    const out = c.createGain();
+    out.gain.value = 0;
+    const pan = c.createStereoPanner ? c.createStereoPanner() : null;
+    if (pan) out.connect(pan).connect(master);
+    else out.connect(master);
+    const lp = c.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.Q.value = 3;
+    lp.connect(out);
+    const oscs = [
+      ['sawtooth', 1, 0.5],
+      ['square', 0.5, 0.22],
+      ['sawtooth', 2.01, 0.16],
+      ['triangle', 3.0, 0.08],
+    ].map(([type, mul, vol]) => {
+      const o = c.createOscillator();
+      o.type = type;
+      const g = c.createGain();
+      g.gain.value = vol;
+      o.connect(g).connect(lp);
+      o.start();
+      return { o, mul };
+    });
+    // Reifenquietschen: gefiltertes Rauschen
+    if (!noiseBuf) {
+      noiseBuf = c.createBuffer(1, c.sampleRate, c.sampleRate);
+      const d = noiseBuf.getChannelData(0);
+      for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    }
+    const ns = c.createBufferSource();
+    ns.buffer = noiseBuf;
+    ns.loop = true;
+    const bp = c.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.value = 1400;
+    bp.Q.value = 6;
+    const sg = c.createGain();
+    sg.gain.value = 0;
+    ns.connect(bp).connect(sg);
+    if (pan) sg.connect(pan);
+    else sg.connect(master);
+    ns.start();
+    return {
+      set(rpm, load, skid, vol, p) {
+        const t = c.currentTime;
+        const f = 170 + 470 * rpm; // Zuendfrequenz eines Hochdrehzahl-Motors
+        for (const x of oscs) x.o.frequency.setTargetAtTime(f * x.mul, t, 0.03);
+        lp.frequency.setTargetAtTime(500 + 2600 * rpm * (0.35 + 0.65 * load), t, 0.05);
+        out.gain.setTargetAtTime(vol * (0.35 + 0.65 * load) * (0.6 + 0.4 * rpm), t, 0.05);
+        sg.gain.setTargetAtTime(vol * Math.min(1, skid) * 0.5, t, 0.05);
+        if (pan) pan.pan.setTargetAtTime(p || 0, t, 0.1);
+      },
+      stop() {
+        const t = c.currentTime;
+        out.gain.setTargetAtTime(0, t, 0.08);
+        sg.gain.setTargetAtTime(0, t, 0.08);
+        setTimeout(() => {
+          for (const x of oscs) x.o.stop();
+          ns.stop();
+          out.disconnect();
+          sg.disconnect();
+        }, 600);
+      },
+    };
+  }
+
   const SFX = {
+    engine,
     beep: () => tone(440, 0.18, 'square', 0.25),
     go: () => tone(880, 0.5, 'square', 0.3),
     join: () => { tone(523, 0.08, 'triangle', 0.3); setTimeout(() => tone(784, 0.12, 'triangle', 0.3), 80); },

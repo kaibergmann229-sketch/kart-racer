@@ -1,4 +1,4 @@
-// Kart Racer: Host (grosser Bildschirm). Spiellogik, Physik und Darstellung.
+// Grand Prix Racer: Host (grosser Bildschirm). Spiellogik, Physik und Darstellung.
 (function () {
   'use strict';
 
@@ -28,10 +28,9 @@
     phase: 'lobby', // lobby | countdown | race | results
     trackIdx: Number(localStorage.getItem('kart.track') || 0) % tracks.length,
     laps: Number(localStorage.getItem('kart.laps') || 3),
+    mode: localStorage.getItem('kart.mode') === 'quali' ? 'quali' : 'race', // race | quali
     players: [], // { slot, dev, name, kart, padId, gone }
     karts: [],
-    oils: [],
-    boxes: [],
     particles: [],
     time: 0, // Rennzeit
     countdown: 0,
@@ -125,7 +124,8 @@
       lap: k ? Math.min(k.lap + 1, S.laps) : 0,
       place: k ? k.place : 0,
       count: S.players.length,
-      item: k ? k.item : null,
+      mode: S.mode,
+      stat: k ? phoneStat(k) : '',
       finished: k ? k.finished : false,
       cd: S.phase === 'countdown' ? Math.ceil(S.countdown) : 0,
     };
@@ -133,6 +133,14 @@
     if (!force && str === p.lastSent) return;
     p.lastSent = str;
     host.send(id, msg);
+  }
+  function phoneStat(k) {
+    if (S.mode === 'quali') {
+      if (k.finished) return 'Fertig! Bestzeit ' + fmtTime(k.best) + ' · Platz ' + k.place;
+      return (k.outLap ? 'Aufwaermrunde' : 'Runde ' + Math.min(k.lap + 1, S.laps) + '/' + S.laps) + ' · Bestzeit ' + fmtTime(k.best);
+    }
+    if (k.finished) return 'Im Ziel! Platz ' + k.place;
+    return 'Runde ' + Math.min(k.lap + 1, S.laps) + '/' + S.laps + ' · Platz ' + k.place;
   }
   function pushAllPhones(force) {
     for (const id of phones.keys()) pushPhone(id, force);
@@ -183,6 +191,13 @@
       SFX.tick();
       Lobby.render();
       pushAllPhones();
+    } else if (c === 'mode') {
+      if (S.phase !== 'lobby') return;
+      S.mode = S.mode === 'race' ? 'quali' : 'race';
+      localStorage.setItem('kart.mode', S.mode);
+      SFX.tick();
+      Lobby.render();
+      pushAllPhones();
     } else if (c === 'start') {
       if (S.phase === 'lobby' || S.phase === 'results') startRace();
     } else if (c === 'lobby') {
@@ -194,6 +209,7 @@
 
   function toLobby() {
     S.phase = 'lobby';
+    Engines.stop();
     S.karts = [];
     for (const p of S.players) p.kart = null;
     // Spieler, deren Handy weg ist, entfernen
@@ -213,6 +229,16 @@
     if (engine && engineTrackId !== currentTrack.id) {
       engine.setTrack(currentTrack);
       engineTrackId = currentTrack.id;
+    }
+    computeSpeedLimit(currentTrack);
+    if (currentTrack.qualiIdx == null) {
+      // Startpunkt fuers Qualifying: kurz vor der letzten langsamen Kurve
+      const t = currentTrack;
+      const n = t.center.length;
+      let i = n - 1;
+      while (i > n * 0.8 && t.speedLimit[i] > TOP * 0.75) i--;
+      while (i > n * 0.8 && t.speedLimit[i - 1] < t.speedLimit[i]) i--;
+      t.qualiIdx = Math.max(Math.floor(n * 0.8), i - 25);
     }
     topDown = null;
     miniMap = makeMiniMap(currentTrack);
@@ -235,8 +261,19 @@
     }
     loadTrack();
     const t = currentTrack;
+    const n = t.center.length;
+    const quali = S.mode === 'quali';
     S.karts = S.players.map((pl, i) => {
-      const g = t.grid[i];
+      let g = t.grid[i];
+      if (quali) {
+        // Qualifying: Start vor der letzten Kurve, mit Abstand hintereinander
+        const idx = (t.qualiIdx - i * 22 + n) % n;
+        const [cx, cy] = t.center[idx];
+        const [nx, ny] = t.normals[idx];
+        const [dx, dy] = t.dirs[idx];
+        const side = i % 2 ? 1 : -1;
+        g = { x: cx + nx * t.width * 0.15 * side, y: cy + ny * t.width * 0.15 * side, angle: Math.atan2(dy, dx), idx };
+      }
       const k = {
         pl,
         x: g.x,
@@ -246,39 +283,36 @@
         vx: 0,
         vy: 0,
         lap: 0,
-        nextCp: 0,
+        nextCp: quali ? t.cps.length : 0,
+        outLap: quali,
         idx: g.idx,
-        frac: g.idx / t.center.length,
+        frac: g.idx / n,
         place: i + 1,
         finished: false,
         finishTime: 0,
         lapStart: 0,
         lapTimes: [],
         best: Infinity,
-        item: null,
-        boost: 0,
-        mini: 0,
-        miniLevel: 0,
-        spin: 0,
-        spinDir: 1,
-        drift: false,
-        driftDir: 0,
-        driftCharge: 0,
+        lastLap: 0,
+        lastLapT: 0,
         wrong: 0,
         steerVis: 0,
         surf: 1,
         bumpCd: 0,
         pitch: 0,
         speed: 0,
+        slide: 0,
+        gas: 0,
+        brake: 0,
+        gear: 1,
+        rpm: 0.2,
         camYaw: g.angle,
         camZ: null,
       };
       pl.kart = k;
       return k;
     });
-    S.oils = [];
     S.particles = [];
-    S.boxes = t.items.map((b) => ({ x: b.x, y: b.y, z: t.center[b.idx][2], active: true, t: 0 }));
     S.time = 0;
     S.finishOrder = [];
     S.endTimer = 0;
@@ -287,30 +321,8 @@
     S.phase = 'countdown';
     S.banner = null;
     Lobby.show(false);
+    Engines.start(S.karts);
     pushAllPhones(true);
-  }
-
-  function rollItem(k) {
-    // Wer hinten liegt, bekommt oefter den Turbo
-    const n = S.karts.length;
-    const behind = n > 1 ? (k.place - 1) / (n - 1) : 0.5;
-    const pBoost = 0.35 + behind * 0.5;
-    return Math.random() < pBoost ? 'boost' : 'oil';
-  }
-
-  function useItem(k) {
-    if (!k.item || k.spin > 0) return;
-    if (k.item === 'boost') {
-      k.boost = 1.6;
-      SFX.boost();
-    } else if (k.item === 'oil') {
-      const fx = Math.cos(k.angle);
-      const fy = Math.sin(k.angle);
-      S.oils.push({ x: k.x - fx * 48, y: k.y - fy * 48, z: k.z, t: 25, owner: k, age: 0, r: 24, rot: Math.random() * 6 });
-      if (S.oils.length > 12) S.oils.shift();
-      SFX.oil();
-    }
-    k.item = null;
   }
 
   function nearestIndex(k) {
@@ -357,8 +369,14 @@
     return { lat, z, grade, i, dir: d, nr };
   }
 
+  // ------------------------------------------------ Fahrphysik (Formel-Wagen)
   const CAR_R = 18;
-  const TOP = 600;
+  const TOP = 1060; // Hoechstgeschwindigkeit, ca. 350 km/h
+  const KMH = 0.33; // Einheiten/s -> km/h
+  const ACCEL = 430; // Beschleunigung aus dem Stand
+  const GEARS = [0, 240, 360, 470, 580, 690, 800, 920, 1100]; // Schaltgeschwindigkeiten Gang 1..8
+  // Erlaubte Querbeschleunigung: mehr Abtrieb bei mehr Tempo
+  const gripAt = (v, onRoad) => (onRoad ? 380 + 0.3 * v : 170);
 
   function updateKart(k, dt) {
     const t = currentTrack;
@@ -367,98 +385,91 @@
     let gas = 0;
     let brake = 0;
     let steer = 0;
-    let driftBtn = false;
-    if (running && !k.finished) {
+    if (running && !k.finished && !k.pl.bot) {
       gas = inp.a;
       brake = inp.b;
       steer = inp.x;
-      driftBtn = inp.c > 0.5;
-      if (input.pressed(k.pl.dev, 'd')) useItem(k);
-    } else if (k.finished) {
-      gas = 0.45;
-      steer = autoSteer(k);
+    } else if ((running && k.pl.bot) || k.finished) {
+      const a = autoDrive(k, k.finished ? 0.75 : 1);
+      gas = a.gas;
+      brake = a.brake;
+      steer = a.steer;
     }
     if (S.phase === 'countdown') {
-      gas = 0;
       brake = 0;
       steer = 0;
+      // Gas im Stand: nur Drehzahl
+      k.gas = inp.a;
+      gas = 0;
     }
 
     k.idx = nearestIndex(k);
     let ti = trackInfo(k);
     const onRoad = Math.abs(ti.lat) <= t.width / 2 + 16;
-    const surf = onRoad ? 1 : 0;
-    k.surf = surf;
+    k.surf = onRoad ? 1 : 0;
 
     const fx = Math.cos(k.angle);
     const fy = Math.sin(k.angle);
     let fwd = k.vx * fx + k.vy * fy;
     let lat = -k.vx * fy + k.vy * fx;
+    const vmax = onRoad ? TOP : 330;
 
-    let maxF = TOP * (surf ? 1 : 0.5);
-    if (k.boost > 0) maxF = TOP * 1.35;
-    else if (k.mini > 0) maxF *= k.miniLevel === 2 ? 1.28 : 1.16;
-
-    if (k.spin > 0) {
-      k.spin -= dt;
-      k.angle += k.spinDir * 9 * dt;
-      fwd *= Math.pow(0.3, dt);
-      lat *= Math.pow(0.3, dt);
-      gas = brake = steer = 0;
-      driftBtn = false;
-      k.drift = false;
-    }
-
-    // Gas / Bremse
-    if (k.boost > 0) fwd += 900 * dt;
-    else if (gas > 0 && fwd < maxF) fwd += (fwd < 0 ? 900 : 240 + 440 * (1 - Math.max(0, fwd) / maxF)) * gas * dt;
-    if (k.mini > 0 && fwd < maxF) fwd += 500 * dt;
-    if (brake > 0) {
-      if (fwd > 5) fwd -= 950 * brake * dt;
-      else if (fwd > -150) fwd -= 320 * brake * dt;
-    }
-    // Rollwiderstand und Steigung
-    fwd -= fwd * (surf ? 0.1 : 1.1) * dt;
-    if (gas === 0 && brake === 0 && k.boost <= 0) fwd -= Math.sign(fwd) * Math.min(Math.abs(fwd), 110 * dt);
-    const headDot = fx * ti.dir[0] + fy * ti.dir[1];
-    fwd -= 700 * ti.grade * headDot * dt;
-    if (fwd > maxF) fwd += (maxF - fwd) * Math.min(1, 2 * dt);
-
-    // Lenken + Driften
-    const sp = Math.abs(fwd);
-    const speedF = Math.min(1, sp / 140);
-    const turnMax = 2.3 - 1.1 * Math.min(1, sp / TOP);
-    let turn = turnMax * steer * speedF * Math.sign(fwd || 1);
-    if (!k.drift && driftBtn && Math.abs(steer) > 0.25 && fwd > 220 && surf) {
-      k.drift = true;
-      k.driftDir = Math.sign(steer);
-      k.driftCharge = 0;
-    }
-    if (k.drift) {
-      if (!driftBtn || fwd < 150 || !surf) {
-        if (!driftBtn && k.driftCharge > 0.6) {
-          k.miniLevel = k.driftCharge > 1.5 ? 2 : 1;
-          k.mini = k.miniLevel === 2 ? 1.0 : 0.55;
-          SFX.boost();
-        }
-        k.drift = false;
-      } else {
-        turn = speedF * turnMax * (k.driftDir * 0.75 + steer * 0.45);
-        k.driftCharge += dt * (0.7 + 0.5 * Math.abs(steer));
-        if (Math.random() < 0.7) spark(k);
+    // Antrieb
+    if (gas > 0) {
+      if (fwd < 0) fwd += 900 * gas * dt;
+      else if (fwd < vmax) {
+        const r = fwd / TOP;
+        fwd += gas * ACCEL * (1 - r * r) * dt;
       }
     }
-    k.steerVis += (steer - k.steerVis) * Math.min(1, dt * 10);
+    // Bremse: bei hohem Tempo staerker (Abtrieb)
+    if (brake > 0) {
+      if (fwd > 5) fwd -= (650 + 0.6 * fwd) * brake * dt;
+      else if (fwd > -150) fwd -= 320 * brake * dt;
+    }
+    // Luftwiderstand, Motorbremse, Rasen
+    fwd -= fwd * (onRoad ? 0.015 : 1.3) * dt;
+    if (gas === 0 && brake === 0) fwd -= Math.sign(fwd) * Math.min(Math.abs(fwd), (70 + 0.12 * Math.abs(fwd)) * dt);
+    const headDot = fx * ti.dir[0] + fy * ti.dir[1];
+    fwd -= 800 * ti.grade * headDot * dt;
+    if (fwd > vmax) fwd += (vmax - fwd) * Math.min(1, 1.5 * dt);
 
-    const grip = k.drift ? 2.2 : k.spin > 0 ? 1 : surf ? 9 : 4;
+    // Lenken mit Haftgrenze: zu schnell in die Kurve = Auto schiebt nach aussen
+    const sp = Math.abs(fwd);
+    const speedF = Math.min(1, sp / 110);
+    const steerRate = 2.7 / (1 + sp / 480);
+    let yaw = steer * steerRate * speedF * Math.sign(fwd || 1);
+    const maxYaw = gripAt(sp, onRoad) / Math.max(sp, 1);
+    let slide = 0;
+    if (Math.abs(yaw) > maxYaw) {
+      slide = Math.min(1.5, (Math.abs(yaw) - maxYaw) / maxYaw);
+      yaw = Math.sign(yaw) * (maxYaw + (Math.abs(yaw) - maxYaw) * 0.2);
+      fwd -= Math.sign(fwd) * slide * 260 * dt; // Reifen radieren
+    }
+    k.slide += (slide - k.slide) * Math.min(1, dt * 8);
+    k.steerVis += (steer - k.steerVis) * Math.min(1, dt * 10);
+    const grip = onRoad ? (slide > 0 ? 3.5 : 10) : 2.5;
     lat *= Math.exp(-grip * dt);
+    if (slide > 0) lat += Math.sign(yaw) * slide * 90 * dt * (sp / 600); // nach aussen schieben
 
     k.vx = fx * fwd - fy * lat;
     k.vy = fy * fwd + fx * lat;
-    k.angle += turn * dt;
+    k.angle += yaw * dt;
     k.x += k.vx * dt;
     k.y += k.vy * dt;
     k.speed = fwd;
+    k.gas = gas;
+    k.brake = brake;
+
+    // Gang und Drehzahl (fuer Anzeige und Motorgeraeusch)
+    let g = 1;
+    while (g < 8 && sp > GEARS[g]) g++;
+    const lo = g === 1 ? 0 : GEARS[g - 1] * 0.92;
+    const hi = GEARS[g];
+    k.gear = g;
+    k.rpm = Math.max(0.18, Math.min(1, 0.45 + 0.55 * (sp - lo) / (hi - lo)));
+    if (g === 1) k.rpm = Math.max(0.18, Math.min(1, sp / hi));
+    if (S.phase === 'countdown') k.rpm = 0.18 + 0.6 * k.gas;
 
     // Leitplanken
     k.idx = nearestIndex(k);
@@ -479,17 +490,17 @@
       k.y -= hitN[1] * over;
       const vn = k.vx * hitN[0] + k.vy * hitN[1];
       if (vn > 0) {
-        k.vx -= 1.5 * vn * hitN[0];
-        k.vy -= 1.5 * vn * hitN[1];
-        k.vx *= 0.9;
-        k.vy *= 0.9;
-        if (vn > 120 && k.bumpCd <= 0) {
+        k.vx -= 1.4 * vn * hitN[0];
+        k.vy -= 1.4 * vn * hitN[1];
+        const loss = vn > 250 ? 0.6 : 0.88;
+        k.vx *= loss;
+        k.vy *= loss;
+        if (vn > 100 && k.bumpCd <= 0) {
           SFX.bump();
-          buzz(k.pl, 80);
+          buzz(k.pl, vn > 250 ? 250 : 80);
           k.bumpCd = 0.35;
         }
       }
-      // Auto in Fahrtrichtung der Wand drehen, damit man nicht haengen bleibt
       const wallAng = Math.atan2(ti.dir[1], ti.dir[0]) + (Math.cos(k.angle - Math.atan2(ti.dir[1], ti.dir[0])) < 0 ? Math.PI : 0);
       let da = wallAng - k.angle;
       while (da > Math.PI) da -= Math.PI * 2;
@@ -499,43 +510,10 @@
     k.z += (ti.z - k.z) * Math.min(1, dt * 15);
     k.pitch = Math.atan(ti.grade * headDot);
 
-    if (k.boost > 0) {
-      k.boost -= dt;
-      flame(k, 'flame');
-    }
-    if (k.mini > 0) {
-      k.mini -= dt;
-      flame(k, k.miniLevel === 2 ? 'spark-orange' : 'spark-blue');
-    }
     if (k.bumpCd > 0) k.bumpCd -= dt;
-    if (!surf && sp > 80 && Math.random() < 0.35) dust(k, 'dust-green');
-
-    // Item-Kisten
-    for (const b of S.boxes) {
-      if (!b.active) continue;
-      if (Math.hypot(k.x - b.x, k.y - b.y) < 34) {
-        b.active = false;
-        b.t = 4;
-        if (!k.item) {
-          k.item = rollItem(k);
-          SFX.item();
-        }
-      }
-    }
-    // Oel
-    for (const o of S.oils) {
-      if (o.dead) continue;
-      if (o.owner === k && o.age < 0.8) continue;
-      if (Math.hypot(k.x - o.x, k.y - o.y) < o.r + 10 && k.spin <= 0) {
-        k.spin = 1.1;
-        k.spinDir = Math.random() < 0.5 ? -1 : 1;
-        k.boost = 0;
-        k.mini = 0;
-        o.dead = true;
-        SFX.spin();
-        buzz(k.pl, 300);
-      }
-    }
+    if (!onRoad && sp > 80 && Math.random() < 0.35) dust(k, 'dust-green');
+    if (k.slide > 0.5 && Math.random() < 0.15) dust(k, 'dust-brown');
+    if (k.lastLapT > 0) k.lastLapT -= dt;
 
     // Fortschritt / Runden
     if (S.phase === 'race' && !k.finished) {
@@ -547,45 +525,95 @@
         let d = k.frac - cp;
         if (d < -0.5) d += 1;
         if (d >= 0 && d < 0.06) k.nextCp++;
-      } else if (prevFrac > 0.75 && k.frac < 0.25) {
-        const lapTime = S.time - k.lapStart;
-        k.lapTimes.push(lapTime);
-        k.best = Math.min(k.best, lapTime);
-        k.lapStart = S.time;
-        k.lap++;
-        k.nextCp = 0;
-        if (k.lap >= S.laps) {
-          k.finished = true;
-          k.finishTime = S.time;
-          S.finishOrder.push(k);
-          SFX.finish();
-          buzz(k.pl, 200);
-          k.banner = { text: 'Ziel! Platz ' + S.finishOrder.length, color: '#ffd23f', t: 4 };
-          if (S.finishOrder.length === 1) S.endTimer = 30;
-        } else {
-          SFX.lap();
-          if (k.lap === S.laps - 1) k.banner = { text: 'Letzte Runde!', color: '#ffd23f', t: 1.8 };
-          else k.banner = { text: 'Runde ' + (k.lap + 1), color: '#fff', t: 1.2 };
-        }
-      }
+      } else if (prevFrac > 0.75 && k.frac < 0.25) crossLine(k);
       const [ddx, ddy] = t.dirs[k.idx];
       if (k.vx * ddx + k.vy * ddy < -80) k.wrong += dt;
       else k.wrong = Math.max(0, k.wrong - dt * 2);
     }
   }
 
-  // Nach dem Ziel faehrt das Auto allein weiter
-  function autoSteer(k) {
+  function crossLine(k) {
+    k.nextCp = 0;
+    if (k.outLap) {
+      // Qualifying: ab hier zaehlt die fliegende Runde
+      k.outLap = false;
+      k.lapStart = S.time;
+      SFX.lap();
+      k.banner = { text: 'Fliegende Runde!', color: '#ffd23f', t: 1.6 };
+      return;
+    }
+    const lapTime = S.time - k.lapStart;
+    const pb = lapTime < k.best;
+    k.lapTimes.push(lapTime);
+    k.best = Math.min(k.best, lapTime);
+    k.lastLap = lapTime;
+    k.lastLapT = 4;
+    k.lapStart = S.time;
+    k.lap++;
+    if (k.lap >= S.laps) {
+      k.finished = true;
+      k.finishTime = S.time;
+      S.finishOrder.push(k);
+      SFX.finish();
+      buzz(k.pl, 200);
+      if (S.mode === 'quali') k.banner = { text: 'Fertig! ' + fmtTime(k.best), color: '#ffd23f', t: 4 };
+      else k.banner = { text: 'Ziel! Platz ' + S.finishOrder.length, color: '#ffd23f', t: 4 };
+      if (S.finishOrder.length === 1) S.endTimer = S.mode === 'quali' ? 60 : 30;
+    } else {
+      SFX.lap();
+      if (S.mode === 'quali') k.banner = { text: fmtTime(lapTime) + (pb && k.lap > 1 ? '  Bestzeit!' : ''), color: pb ? '#b06cff' : '#fff', t: 2.2 };
+      else if (k.lap === S.laps - 1) k.banner = { text: 'Letzte Runde!', color: '#ffd23f', t: 1.8 };
+      else k.banner = { text: 'Runde ' + (k.lap + 1), color: '#fff', t: 1.2 };
+    }
+  }
+
+  // Selbstfahren (nach dem Ziel, Bots in Tests): lenkt zur Ideallinie, bremst vor Kurven
+  function autoDrive(k, pace) {
     const t = currentTrack;
     const n = t.center.length;
-    const tg = t.center[(k.idx + 10) % n];
+    const look = 8 + Math.floor(Math.abs(k.speed) / 60);
+    const tg = t.center[(k.idx + look) % n];
     let d = Math.atan2(tg[1] - k.y, tg[0] - k.x) - k.angle;
     while (d > Math.PI) d -= Math.PI * 2;
     while (d < -Math.PI) d += Math.PI * 2;
-    return Math.max(-1, Math.min(1, d * 2));
+    const want = t.speedLimit[(k.idx + 3) % n] * pace;
+    const v = k.speed;
+    return {
+      steer: Math.max(-1, Math.min(1, d * 1.8)),
+      gas: v < want - 10 ? 1 : 0,
+      brake: v > want + 25 ? 1 : 0,
+    };
+  }
+
+  // Grenzgeschwindigkeit je Streckenpunkt (fuer autoDrive)
+  function computeSpeedLimit(t) {
+    if (t.speedLimit) return;
+    const n = t.center.length;
+    const lim = new Float32Array(n);
+    for (let i = 0; i < n; i++) {
+      const a = t.dirs[(i - 6 + n) % n];
+      const b = t.dirs[(i + 6) % n];
+      const ang = Math.abs(Math.atan2(a[0] * b[1] - a[1] * b[0], a[0] * b[0] + a[1] * b[1]));
+      const R = ang < 1e-4 ? 1e9 : 144 / ang;
+      // v^2 = R * (380 + 0.3 v) * 0.8
+      const bb = 0.24 * R;
+      const cc = 304 * R;
+      lim[i] = Math.min(TOP, (bb + Math.sqrt(bb * bb + 4 * cc)) / 2);
+    }
+    // rueckwaerts: rechtzeitig bremsen
+    for (let pass = 0; pass < 2; pass++) {
+      for (let j = 2 * n - 1; j >= 0; j--) {
+        const i = j % n;
+        const nx = lim[(i + 1) % n];
+        const v = Math.sqrt(nx * nx + 2 * 900 * 12);
+        if (v < lim[i]) lim[i] = v;
+      }
+    }
+    t.speedLimit = lim;
   }
 
   function collideKarts() {
+    if (S.mode === 'quali') return; // im Qualifying faehrt jeder fuer sich
     const ks = S.karts;
     for (let i = 0; i < ks.length; i++) {
       for (let j = i + 1; j < ks.length; j++) {
@@ -594,7 +622,7 @@
         const dx = b.x - a.x;
         const dy = b.y - a.y;
         const d = Math.hypot(dx, dy);
-        const min = CAR_R * 2;
+        const min = 46;
         if (d < min && d > 0.01) {
           const nx = dx / d;
           const ny = dy / d;
@@ -621,15 +649,20 @@
   }
 
   function computePlaces() {
-    const score = (k) => {
-      if (k.finished) return 1000 - S.finishOrder.indexOf(k);
-      const t = currentTrack;
-      let f = k.frac;
-      const nextCp = t.cps[k.nextCp];
-      if (nextCp != null && f > nextCp + 0.12) f -= 1; // noch vor der Ziellinie
-      return k.lap + f;
-    };
-    const sorted = S.karts.slice().sort((a, b) => score(b) - score(a));
+    let sorted;
+    if (S.mode === 'quali') {
+      sorted = S.karts.slice().sort((a, b) => a.best - b.best || b.frac - a.frac);
+    } else {
+      const score = (k) => {
+        if (k.finished) return 1000 - S.finishOrder.indexOf(k);
+        const t = currentTrack;
+        let f = k.frac;
+        const nextCp = t.cps[k.nextCp];
+        if (nextCp != null && f > nextCp + 0.12) f -= 1; // noch vor der Ziellinie
+        return k.lap + f;
+      };
+      sorted = S.karts.slice().sort((a, b) => score(b) - score(a));
+    }
     sorted.forEach((k, i) => (k.place = i + 1));
   }
 
@@ -637,57 +670,32 @@
     S.banner = { text, color: color || '#fff', t: dur || 2, all: true };
   }
 
-  function computePlaces() {
-    const score = (k) => {
-      if (k.finished) return 1000 - S.finishOrder.indexOf(k);
-      const t = currentTrack;
-      let f = k.frac;
-      const nextCp = t.cps[k.nextCp];
-      if (nextCp != null && f > nextCp + 0.12) f -= 1; // noch vor der Ziellinie
-      return k.lap + f;
-    };
-    const sorted = S.karts.slice().sort((a, b) => score(b) - score(a));
-    sorted.forEach((k, i) => (k.place = i + 1));
-  }
-
-  function showBanner(text, color, dur) {
-    S.banner = { text, color: color || '#fff', t: dur || 2, all: true };
-  }
+  // ---------------------------------------------------------------- Motorgeraeusche
+  const Engines = {
+    voices: [],
+    start(karts) {
+      this.stop();
+      this.voices = karts.map(() => SFX.engine());
+    },
+    stop() {
+      for (const v of this.voices) if (v) v.stop();
+      this.voices = [];
+    },
+    update() {
+      if (!this.voices.length) return;
+      const L = layout(S.karts.length, view.cw, view.ch);
+      const vol = 0.55 / Math.sqrt(S.karts.length);
+      S.karts.forEach((k, i) => {
+        const v = this.voices[i];
+        if (!v) return;
+        const vp = L.views[i];
+        const p = vp ? ((vp.x + vp.w / 2) / view.cw) * 2 - 1 : 0;
+        v.set(k.rpm, Math.max(k.gas, 0.15), k.surf ? k.slide : 0, vol, p * 0.7);
+      });
+    },
+  };
 
   // ---------------------------------------------------------------- Partikel
-  function spark(k) {
-    const fx = Math.cos(k.angle);
-    const fy = Math.sin(k.angle);
-    const c = k.driftCharge > 1.5 ? 'spark-orange' : k.driftCharge > 0.6 ? 'spark-blue' : 'spark-white';
-    for (const side of [-1, 1]) {
-      S.particles.push({
-        x: k.x - fx * 18 - fy * side * 14,
-        y: k.y - fy * 18 + fx * side * 14,
-        z: k.z + 2,
-        vx: (Math.random() - 0.5) * 60 - fx * 60 + k.vx * 0.6,
-        vy: (Math.random() - 0.5) * 60 - fy * 60 + k.vy * 0.6,
-        t: 0.25,
-        max: 0.25,
-        c,
-        r: 3,
-      });
-    }
-  }
-  function flame(k, c) {
-    const fx = Math.cos(k.angle);
-    const fy = Math.sin(k.angle);
-    S.particles.push({
-      x: k.x - fx * 30,
-      y: k.y - fy * 30,
-      z: k.z + 6,
-      vx: -fx * 100 + k.vx * 0.7 + (Math.random() - 0.5) * 40,
-      vy: -fy * 100 + k.vy * 0.7 + (Math.random() - 0.5) * 40,
-      t: 0.2,
-      max: 0.2,
-      c,
-      r: 5,
-    });
-  }
   function dust(k, c) {
     S.particles.push({ x: k.x, y: k.y, z: k.z, vx: (Math.random() - 0.5) * 40 + k.vx * 0.3, vy: (Math.random() - 0.5) * 40 + k.vy * 0.3, t: 0.5, max: 0.5, c, r: 8 });
   }
@@ -721,17 +729,6 @@
         if (k.banner) k.banner.t -= dt;
       }
       collideKarts();
-      for (const b of S.boxes) {
-        if (!b.active) {
-          b.t -= dt;
-          if (b.t <= 0) b.active = true;
-        }
-      }
-      for (const o of S.oils) {
-        o.age += dt;
-        o.t -= dt;
-      }
-      S.oils = S.oils.filter((o) => !o.dead && o.t > 0);
     }
     if (S.phase === 'race') {
       computePlaces();
@@ -838,7 +835,7 @@
     let d = k.angle - k.camYaw;
     while (d > Math.PI) d -= Math.PI * 2;
     while (d < -Math.PI) d += Math.PI * 2;
-    k.camYaw += d * Math.min(1, dt * (k.spin > 0 ? 1.2 : 4.5));
+    k.camYaw += d * Math.min(1, dt * 4.5);
     const fx = Math.cos(k.camYaw);
     const fy = Math.sin(k.camYaw);
     const ex = k.x - fx * 125;
@@ -860,11 +857,6 @@
   function buildSprites() {
     const list = [];
     const now = performance.now() / 1000;
-    for (const b of S.boxes) {
-      if (!b.active) continue;
-      list.push({ x: b.x, y: b.y, z: b.z + 8 + Math.sin(now * 3 + b.x) * 3, w: 30, h: 30, cell: 'box' });
-    }
-    for (const o of S.oils) list.push({ x: o.x, y: o.y, z: o.z + 2, w: o.r * 2.2, h: o.r * 1.8, cell: 'oil', flat: 1 + o.rot });
     for (const k of S.karts) list.push({ x: k.x, y: k.y, z: k.z + 1.8, w: 62, h: 34, cell: 'shadow', flat: 1 + (((k.angle % 6.2832) + 6.2832) % 6.2832) });
     for (const p of S.particles) {
       const s = p.r * 2 * (0.5 + p.t / p.max);
@@ -960,22 +952,12 @@
     ctx.fillStyle = '#fff';
     ctx.strokeText(k.pl.name, ax, y + 94 * sc);
     ctx.fillText(k.pl.name, ax, y + 94 * sc);
-    const lapTxt = k.finished ? 'Ziel! ' + fmtTime(k.finishTime) : 'Runde ' + Math.min(k.lap + 1, S.laps) + '/' + S.laps;
+    let lapTxt = k.finished ? 'Ziel! ' + fmtTime(k.finishTime) : 'Runde ' + Math.min(k.lap + 1, S.laps) + '/' + S.laps;
+    if (S.mode === 'quali') lapTxt = (k.outLap ? 'Aufwaermrunde' : k.finished ? 'Fertig' : 'Runde ' + Math.min(k.lap + 1, S.laps) + '/' + S.laps) + '  ·  Best ' + fmtTime(k.best);
     ctx.font = `600 ${Math.round(16 * sc)}px system-ui, sans-serif`;
     ctx.fillStyle = '#e6e6e6';
     ctx.strokeText(lapTxt, ax, y + 116 * sc);
     ctx.fillText(lapTxt, ax, y + 116 * sc);
-    // Item-Feld unter der Runde
-    const is = 58 * sc;
-    const ix = right ? ax - is : ax;
-    const iy = y + 128 * sc;
-    ctx.fillStyle = 'rgba(0,0,0,0.45)';
-    roundRect(ix, iy, is, is, 10 * sc);
-    ctx.fill();
-    ctx.strokeStyle = 'rgba(255,255,255,0.35)';
-    ctx.lineWidth = 2;
-    ctx.stroke();
-    if (k.item) drawItemIcon(k.item, ix + is / 2, iy + is / 2, is * 0.8);
     // Mitte: Countdown, Meldungen
     const mx = vp.x + vp.w / 2;
     const my = y + vp.h * 0.36;
@@ -1021,16 +1003,58 @@
       ctx.strokeText(msg, mx, my);
       ctx.fillText(msg, mx, my);
     }
-    // Drift-Ladeanzeige
-    if (k.drift) {
-      const lvl = k.driftCharge > 1.5 ? 2 : k.driftCharge > 0.6 ? 1 : 0;
-      const bw = 120 * sc;
-      const fill = Math.min(1, k.driftCharge / 1.5);
-      ctx.fillStyle = 'rgba(0,0,0,0.45)';
-      ctx.fillRect(mx - bw / 2, y + vp.h - 34 * sc, bw, 12 * sc);
-      ctx.fillStyle = lvl === 2 ? '#ff8a1f' : lvl === 1 ? '#4fc3ff' : '#ddd';
-      ctx.fillRect(mx - bw / 2, y + vp.h - 34 * sc, bw * fill, 12 * sc);
+    drawGauge(k, vp, sc);
+    // Rundenzeit (Qualifying) unten Mitte
+    if (S.mode === 'quali' && S.phase !== 'countdown') {
+      const cur = k.outLap ? null : k.finished ? k.best : S.time - k.lapStart;
+      ctx.font = `800 ${Math.round(30 * sc)}px ui-monospace, Menlo, Consolas, monospace`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.lineWidth = 6 * sc;
+      ctx.strokeStyle = 'rgba(0,0,0,0.6)';
+      const txt = k.lastLapT > 0 ? fmtTime(k.lastLap) : cur == null ? 'Aufwaermrunde' : fmtTime(cur);
+      ctx.fillStyle = k.lastLapT > 0 ? (k.lastLap <= k.best ? '#c48bff' : '#ffd23f') : '#fff';
+      ctx.strokeText(txt, mx, y + vp.h - 40 * sc);
+      ctx.fillText(txt, mx, y + vp.h - 40 * sc);
     }
+  }
+
+  // Tacho: km/h und Gang, unten an der Aussenseite
+  function drawGauge(k, vp, sc) {
+    const right = vp.x > 0 && vp.x + vp.w >= view.cw - 1 && S.karts.length > 1;
+    const r = 52 * sc;
+    const cx = right ? vp.x + vp.w - 24 * sc - r : vp.x + 24 * sc + r;
+    const cy = vp.y + vp.h - 22 * sc - r;
+    ctx.save();
+    ctx.fillStyle = 'rgba(10,12,16,0.6)';
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    ctx.fill();
+    // Drehzahl-Bogen
+    const a0 = Math.PI * 0.75;
+    const a1 = a0 + Math.PI * 1.5 * k.rpm;
+    ctx.lineWidth = 7 * sc;
+    ctx.lineCap = 'round';
+    ctx.strokeStyle = 'rgba(255,255,255,0.15)';
+    ctx.beginPath();
+    ctx.arc(cx, cy, r - 8 * sc, a0, a0 + Math.PI * 1.5);
+    ctx.stroke();
+    ctx.strokeStyle = k.rpm > 0.92 ? '#ff4040' : k.rpm > 0.8 ? '#ffd23f' : '#4fdc7a';
+    ctx.beginPath();
+    ctx.arc(cx, cy, r - 8 * sc, a0, a1);
+    ctx.stroke();
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#fff';
+    ctx.font = `800 ${Math.round(26 * sc)}px system-ui, sans-serif`;
+    ctx.fillText(String(Math.max(0, Math.round(k.speed * KMH))), cx, cy - 4 * sc);
+    ctx.font = `600 ${Math.round(11 * sc)}px system-ui, sans-serif`;
+    ctx.fillStyle = '#aab';
+    ctx.fillText('km/h', cx, cy + 15 * sc);
+    ctx.font = `800 ${Math.round(16 * sc)}px system-ui, sans-serif`;
+    ctx.fillStyle = '#ffd23f';
+    ctx.fillText(k.speed < -5 ? 'R' : String(k.gear), cx, cy + r - 14 * sc);
+    ctx.restore();
   }
 
   function drawGlobalHud() {
@@ -1040,9 +1064,9 @@
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillStyle = 'rgba(0,0,0,0.7)';
-      ctx.fillRect(cw / 2 - 130, ch - 44, 260, 34);
+      ctx.fillRect(cw / 2 - 150, ch - 44, 300, 34);
       ctx.fillStyle = '#fff';
-      ctx.fillText('Rennende in ' + Math.ceil(S.endTimer) + ' s', cw / 2, ch - 27);
+      ctx.fillText((S.mode === 'quali' ? 'Qualifying endet in ' : 'Rennende in ') + Math.ceil(S.endTimer) + ' s', cw / 2, ch - 27);
     }
     if (S.escArmed > 0) {
       ctx.font = 'bold 18px system-ui, sans-serif';
@@ -1079,20 +1103,22 @@
         g.fill();
       }
     }
+    const px = 1 / f.s; // ein Bildpunkt in Welt-Einheiten
     g.strokeStyle = 'rgba(255,255,255,0.9)';
-    g.lineWidth = t.width + 40;
+    g.lineWidth = Math.max(t.width + 40, 6 * px);
     strokePath(g, t.center, true);
     g.strokeStyle = '#3a3b41';
-    g.lineWidth = t.width;
+    g.lineWidth = Math.max(t.width, 3.5 * px);
     strokePath(g, t.center, true);
     const [sx, sy] = t.center[0];
     const [nx, ny] = t.normals[0];
     g.strokeStyle = '#fff';
-    g.lineWidth = 30;
+    g.lineWidth = Math.max(30, 2 * px);
     g.lineCap = 'butt';
     g.beginPath();
-    g.moveTo(sx - (nx * t.width) / 2, sy - (ny * t.width) / 2);
-    g.lineTo(sx + (nx * t.width) / 2, sy + (ny * t.width) / 2);
+    const sw = Math.max(t.width, 10 * px);
+    g.moveTo(sx - (nx * sw) / 2, sy - (ny * sw) / 2);
+    g.lineTo(sx + (nx * sw) / 2, sy + (ny * sw) / 2);
     g.stroke();
     g.restore();
   }
@@ -1118,13 +1144,6 @@
     const sx = r.w / miniMap.width;
     const sy = r.h / miniMap.height;
     const P = (x, y) => [r.x + (f.ox + x * f.s) * sx, r.y + (f.oy + y * f.s) * sy];
-    for (const o of S.oils) {
-      const [x, y] = P(o.x, o.y);
-      ctx.fillStyle = '#000';
-      ctx.beginPath();
-      ctx.arc(x, y, 3, 0, Math.PI * 2);
-      ctx.fill();
-    }
     const ks = S.karts.slice().sort((a, b) => b.place - a.place);
     for (const k of ks) {
       const [x, y] = P(k.x, k.y);
@@ -1185,35 +1204,6 @@
     ctx.arcTo(x, y + h, x, y, r);
     ctx.arcTo(x, y, x + w, y, r);
     ctx.closePath();
-  }
-
-  function drawItemIcon(item, x, y, s) {
-    ctx.save();
-    ctx.translate(x, y);
-    if (item === 'boost') {
-      ctx.fillStyle = '#ffb22e';
-      ctx.beginPath();
-      ctx.moveTo(s * 0.08, -s * 0.38);
-      ctx.lineTo(-s * 0.22, s * 0.06);
-      ctx.lineTo(-s * 0.02, s * 0.06);
-      ctx.lineTo(-s * 0.1, s * 0.38);
-      ctx.lineTo(s * 0.24, -s * 0.08);
-      ctx.lineTo(s * 0.03, -s * 0.08);
-      ctx.closePath();
-      ctx.fill();
-    } else if (item === 'oil') {
-      ctx.fillStyle = '#0d0d0f';
-      ctx.strokeStyle = '#555';
-      ctx.beginPath();
-      ctx.ellipse(0, s * 0.05, s * 0.36, s * 0.24, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-      ctx.fillStyle = 'rgba(160,110,255,0.7)';
-      ctx.beginPath();
-      ctx.ellipse(-s * 0.1, -s * 0.02, s * 0.13, s * 0.05, 0.3, 0, Math.PI * 2);
-      ctx.fill();
-    }
-    ctx.restore();
   }
 
   function fmtTime(t) {
@@ -1331,6 +1321,9 @@
         list.appendChild(b);
       });
       document.getElementById('laps').textContent = S.laps;
+      document.getElementById('laps-label').textContent = S.mode === 'quali' ? 'Gezeitete Runden' : 'Runden';
+      for (const b of document.querySelectorAll('[data-mode]')) b.classList.toggle('on', b.dataset.mode === S.mode);
+      document.getElementById('start').textContent = S.mode === 'quali' ? 'Qualifying starten' : 'Rennen starten';
       document.getElementById('start').disabled = S.players.length === 0;
     },
   };
@@ -1343,6 +1336,11 @@
   }
 
   document.getElementById('start').onclick = () => startRace();
+  for (const b of document.querySelectorAll('[data-mode]')) {
+    b.onclick = () => {
+      if (S.mode !== b.dataset.mode) command('mode');
+    };
+  }
   document.getElementById('laps-minus').onclick = () => command('laps-');
   document.getElementById('laps-plus').onclick = () => command('laps+');
   document.getElementById('fullscreen').onclick = () => {
@@ -1370,14 +1368,21 @@
       const tb = this.el.querySelector('tbody');
       tb.innerHTML = '';
       const medals = ['🥇', '🥈', '🥉', ''];
+      const quali = S.mode === 'quali';
+      const th = this.el.querySelectorAll('thead th');
+      th[2].textContent = quali ? 'Bestzeit' : 'Zeit';
+      th[3].textContent = quali ? 'Abstand' : 'Beste Runde';
+      const top = rows[0] ? rows[0].best : Infinity;
       for (const k of rows) {
         const tr = document.createElement('tr');
         tr.style.setProperty('--c', COLORS[k.pl.slot].main);
-        tr.innerHTML = `<td class="pl">${medals[k.place - 1] || ''} ${k.place}.</td><td class="nm"></td><td>${k.finished ? fmtTime(k.finishTime) : 'nicht im Ziel'}</td><td>${fmtTime(k.best)}</td>`;
+        const c3 = quali ? fmtTime(k.best) : k.finished ? fmtTime(k.finishTime) : 'nicht im Ziel';
+        const c4 = quali ? (k === rows[0] || !isFinite(k.best) ? '' : '+' + (k.best - top).toFixed(3) + ' s') : fmtTime(k.best);
+        tr.innerHTML = `<td class="pl">${medals[k.place - 1] || ''} ${k.place}.</td><td class="nm"></td><td>${c3}</td><td>${c4}</td>`;
         tr.querySelector('.nm').textContent = k.pl.name;
         tb.appendChild(tr);
       }
-      this.el.querySelector('h2').textContent = tracks[S.trackIdx].name + ': Ergebnis';
+      this.el.querySelector('h2').textContent = tracks[S.trackIdx].name + (S.mode === 'quali' ? ': Qualifying' : ': Ergebnis');
       this.el.hidden = false;
     },
     hide() {
@@ -1411,6 +1416,7 @@
       step(DT);
       acc -= DT;
     }
+    Engines.update();
     phoneTimer -= dt;
     if (phoneTimer <= 0) {
       phoneTimer = 0.15;
@@ -1428,5 +1434,5 @@
   requestAnimationFrame(frame);
 
   // Fuer Tests in der Konsole
-  window.__kart = { S, tracks, input, startRace, command, toLobby, step, addPlayer, get track() { return currentTrack; } };
+  window.__kart = { S, tracks, input, startRace, Engines, command, toLobby, step, addPlayer, get track() { return currentTrack; } };
 })();

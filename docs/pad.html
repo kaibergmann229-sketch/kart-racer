@@ -40,22 +40,17 @@
   #steer .knob { position: absolute; top: 50%; left: 50%; width: 70px; height: 70px; margin: -35px 0 0 -35px; border-radius: 50%; background: var(--c); opacity: 0.85; pointer-events: none; transition: transform 0.03s; box-shadow: 0 4px 14px rgba(0,0,0,0.4); }
   #steer .hint { position: absolute; bottom: 10px; left: 0; right: 0; text-align: center; font-size: 12px; font-weight: 600; opacity: 0.55; letter-spacing: 0.5px; }
   #steer.tilt .arrows { opacity: 0.2; }
-  #b-gas { right: 0; top: 0; width: 56%; height: 64%; background: color-mix(in srgb, #36c463 40%, transparent); border-color: #36c463; font-size: 26px; }
-  #b-brake { right: 0; bottom: 0; width: 56%; height: 33%; background: color-mix(in srgb, #e8423a 30%, transparent); border-color: #e8423a; }
-  #b-item { left: 0; top: 0; width: 41%; height: 48%; background: color-mix(in srgb, var(--accent) 22%, transparent); border-color: var(--accent); }
-  #b-drift { left: 0; bottom: 0; width: 41%; height: 49%; background: color-mix(in srgb, #3b7ff0 30%, transparent); border-color: #3b7ff0; }
-  #b-gas.auto { opacity: 0.45; }
+  #b-gas { left: 0; right: 0; top: 0; height: 60%; background: color-mix(in srgb, #36c463 40%, transparent); border-color: #36c463; font-size: 28px; }
+  #b-brake { left: 0; right: 0; bottom: 0; height: 37%; background: color-mix(in srgb, #e8423a 30%, transparent); border-color: #e8423a; font-size: 24px; }
+  #b-gas.auto, #t-gas.auto { opacity: 0.45; }
   .zones[hidden] { display: none; }
-  .tiltzones { grid-template-columns: 1fr 0.75fr 1fr; }
-  #t-drift-l, #t-drift-r { inset: 0; background: color-mix(in srgb, #3b7ff0 32%, transparent); border-color: #3b7ff0; font-size: 30px; }
-  #t-item { left: 0; right: 0; top: 0; height: 42%; background: color-mix(in srgb, var(--accent) 22%, transparent); border-color: var(--accent); }
-  #t-brake { left: 0; right: 0; bottom: 0; height: 32%; background: color-mix(in srgb, #e8423a 30%, transparent); border-color: #e8423a; }
+  .tiltzones { grid-template-columns: 1fr 0.55fr 1fr; }
+  #t-brake { inset: 0; background: color-mix(in srgb, #e8423a 30%, transparent); border-color: #e8423a; font-size: 32px; }
+  #t-gas { inset: 0; background: color-mix(in srgb, #36c463 38%, transparent); border-color: #36c463; font-size: 32px; }
   .wheel { position: absolute; left: 6%; right: 6%; top: 50%; height: 10px; border-radius: 6px; background: rgba(255,255,255,0.12); }
   .wheel-knob { position: absolute; top: -7px; left: 50%; width: 24px; height: 24px; margin-left: -12px; border-radius: 50%; background: var(--c); transition: transform 0.03s; }
   .wheel-label { position: absolute; left: 0; right: 0; top: 57%; text-align: center; font-size: 11px; font-weight: 600; opacity: 0.6; }
   #mode-btn { font-size: 15px; padding: 8px 14px; }
-  .itemicon { width: 46px; height: 46px; margin-top: 4px; display: none; }
-  .itemicon.show { display: block; }
   #cd { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 140px; font-weight: 900; pointer-events: none; text-shadow: 0 6px 20px rgba(0,0,0,0.6); }
   #cd[hidden] { display: none; }
   #rotate { position: fixed; left: 0; right: 0; bottom: 0; background: rgba(255,210,63,0.95); color: #1a1a1a; text-align: center; font-weight: 700; padding: 10px; font-size: 14px; display: none; }
@@ -100,9 +95,10 @@
     <div class="you" id="you"></div>
     <input id="name" maxlength="12" autocomplete="off" placeholder="Dein Name">
     <div class="pick"><button class="sec" data-cmd="track-">&#9664;</button><div class="val" id="track"></div><button class="sec" data-cmd="track+">&#9654;</button></div>
+    <div class="pick"><button class="sec" data-cmd="mode" id="mode-pick" style="min-width:260px"></button></div>
     <div class="pick"><button class="sec" data-cmd="laps-">-</button><div class="val" id="laps"></div><button class="sec" data-cmd="laps+">+</button></div>
     <button class="big" data-cmd="start">Rennen starten</button>
-    <div class="muted">Tipp: Handy quer halten. Unter Einstellungen gibt es Auto-Gas und Neigen.</div>
+    <div class="muted">Tipp: Handy quer halten. Oben "Neigen" einschalten: dann links bremsen, rechts Gas geben.</div>
   </div>
 </div>
 
@@ -112,21 +108,17 @@
   <div class="zones" id="touchzones">
     <div class="zone"><div class="btn" id="steer"><span class="arrows">&#9664;</span><span class="arrows">&#9654;</span><div class="knob"></div><div class="hint" id="steer-hint">Daumen hier: links / rechts</div></div></div>
     <div class="zone">
-      <div class="btn" id="b-item">ITEM<svg class="itemicon" viewBox="0 0 40 40"></svg></div>
-      <div class="btn" id="b-drift">DRIFT<small>halten + lenken</small></div>
       <div class="btn" id="b-gas">GAS</div>
       <div class="btn" id="b-brake">BREMSE</div>
     </div>
   </div>
   <div class="zones tiltzones" id="tiltzones" hidden>
-    <div class="zone"><div class="btn" id="t-drift-l">DRIFT<small>halten</small></div></div>
+    <div class="zone"><div class="btn" id="t-brake">BREMSE<small>linker Daumen</small></div></div>
     <div class="zone">
-      <div class="btn" id="t-item">ITEM<svg class="itemicon" viewBox="0 0 40 40"></svg></div>
       <div class="wheel"><div class="wheel-knob" id="wheel-knob"></div></div>
-      <div class="wheel-label">Handy neigen zum Lenken &middot; Gas automatisch</div>
-      <div class="btn" id="t-brake">BREMSE</div>
+      <div class="wheel-label">Handy neigen zum Lenken</div>
     </div>
-    <div class="zone"><div class="btn" id="t-drift-r">DRIFT<small>halten</small></div></div>
+    <div class="zone"><div class="btn" id="t-gas">GAS<small>rechter Daumen</small></div></div>
   </div>
 </div>
 
@@ -151,7 +143,7 @@
 
 <dialog id="settings">
   <h3 style="margin-top:0">Einstellungen</h3>
-  <label>Auto-Gas (immer Gas, Bremse bremst) <input type="checkbox" id="opt-auto"></label>
+  <label>Auto-Gas (immer Gas, Bremse bremst; fuer Einsteiger) <input type="checkbox" id="opt-auto"></label>
   <label>Lenken durch Neigen <input type="checkbox" id="opt-tilt"></label>
   <label>Neigen umkehren <input type="checkbox" id="opt-invert"></label>
   <label>Neige-Empfindlichkeit <input type="range" id="opt-sens" min="10" max="45" step="1" style="width:130px"></label>
@@ -249,28 +241,18 @@
       if (document.activeElement !== $('#name')) $('#name').value = st.name || name;
       $('#track').textContent = st.track;
       $('#laps').textContent = st.laps + (st.laps === 1 ? ' Runde' : ' Runden');
+      $('#mode-pick').textContent = 'Modus: ' + (st.mode === 'quali' ? 'Qualifying' : 'Rennen');
+      $('[data-cmd=start]').textContent = st.mode === 'quali' ? 'Qualifying starten' : 'Rennen starten';
       $('#cd').hidden = true;
     } else if (st.phase === 'countdown' || st.phase === 'race') {
       show('pad');
       $('#cd').hidden = st.phase !== 'countdown' || !st.cd;
       $('#cd').textContent = st.cd;
-      $('#stat').textContent = st.finished ? 'Im Ziel! Platz ' + st.place : 'Runde ' + st.lap + '/' + st.laps + ' · Platz ' + st.place;
-      renderItem(st.item);
+      $('#stat').textContent = st.stat || '';
     } else if (st.phase === 'results') {
       show('s-results');
       $('#cd').hidden = true;
       $('#res-place').textContent = st.place + '.';
-    }
-  }
-
-  function renderItem(item) {
-    for (const svg of document.querySelectorAll('.itemicon')) {
-      if (svg.dataset.item === String(item)) continue;
-      svg.dataset.item = String(item);
-      if (item === 'boost') svg.innerHTML = '<polygon points="23,3 9,22 18,22 15,37 31,16 21,16" fill="#ffb22e"/>';
-      else if (item === 'oil') svg.innerHTML = '<ellipse cx="20" cy="22" rx="15" ry="10" fill="#0d0d0f" stroke="#555"/><ellipse cx="15" cy="19" rx="5" ry="2" fill="#a06eff" opacity="0.7"/>';
-      else svg.innerHTML = '';
-      svg.classList.toggle('show', !!item);
     }
   }
 
@@ -307,8 +289,7 @@
   const counters = { d: 0, start: 0, a: 0, b: 0, c: 0 };
   let tiltSteer = 0;
   const btns = {
-    item: $('#b-item'), drift: $('#b-drift'), gas: $('#b-gas'), brake: $('#b-brake'), steer: $('#steer'),
-    driftL: $('#t-drift-l'), driftR: $('#t-drift-r'), titem: $('#t-item'), tbrake: $('#t-brake'),
+    gas: $('#b-gas'), brake: $('#b-brake'), steer: $('#steer'), tgas: $('#t-gas'), tbrake: $('#t-brake'),
   };
   let rects = {};
   function measure() {
@@ -323,24 +304,20 @@
 
   let steerPointer = null;
   function recompute() {
-    const down = { item: false, drift: false, gas: false, brake: false };
+    const down = { gas: false, brake: false };
     let steer = 0;
     let steerSeen = false;
     if (opts.tilt) {
-      // Neige-Modus: zwei grosse Drift-Flaechen, Item, Bremse, Gas automatisch
-      const td = { driftL: false, driftR: false, titem: false, tbrake: false };
+      // Neige-Modus: linke Haelfte Bremse, rechte Haelfte Gas
+      const td = { tgas: false, tbrake: false };
       for (const p of pointers.values()) for (const k of Object.keys(td)) if (rects[k] && hit(rects[k], p.x, p.y)) td[k] = true;
       for (const k of Object.keys(td)) btns[k].classList.toggle('down', td[k]);
-      const prevD = ctl.d;
       ctl.x = Math.abs(tiltSteer) < 0.04 ? 0 : tiltSteer;
       ctl.b = td.tbrake ? 1 : 0;
-      ctl.a = td.tbrake ? 0 : 1;
-      ctl.c = td.driftL || td.driftR ? 1 : 0;
-      ctl.d = td.titem ? 1 : 0;
-      if (ctl.d && !prevD) {
-        counters.d++;
-        if (navigator.vibrate) navigator.vibrate(20);
-      }
+      ctl.a = td.tbrake ? 0 : td.tgas || opts.auto ? 1 : 0;
+      ctl.c = 0;
+      ctl.d = 0;
+      btns.tgas.classList.toggle('auto', opts.auto);
       const wr = document.querySelector('.wheel').getBoundingClientRect();
       $('#wheel-knob').style.transform = 'translateX(' + ctl.x * wr.width * 0.45 + 'px)';
       sendNow();
@@ -348,7 +325,7 @@
     }
     for (const [id, p] of pointers) {
       // Lenk-Finger bleibt Lenk-Finger, auch wenn er aus dem Feld rutscht
-      if (id === steerPointer && !opts.tilt) {
+      if (id === steerPointer) {
         const r = rects.steer;
         const cx = r.left + r.width / 2;
         steer = Math.max(-1, Math.min(1, (p.x - cx) / (r.width * 0.36)));
@@ -356,21 +333,13 @@
         continue;
       }
       for (const k of Object.keys(down)) if (rects[k] && hit(rects[k], p.x, p.y)) down[k] = true;
-      if (opts.tilt && rects.steer && hit(rects.steer, p.x, p.y)) down.drift = true; // im Neige-Modus: linke Flaeche = Drift
     }
-    if (opts.tilt) steer = tiltSteer;
-    else if (!steerSeen) steer = 0;
-
-    const prevD = ctl.d;
+    if (!steerSeen) steer = 0;
     ctl.x = Math.abs(steer) < 0.06 ? 0 : steer;
     ctl.a = opts.auto ? (down.brake ? 0 : 1) : down.gas ? 1 : 0;
     ctl.b = down.brake ? 1 : 0;
-    ctl.c = down.drift ? 1 : 0;
-    ctl.d = down.item ? 1 : 0;
-    if (ctl.d && !prevD) {
-      counters.d++;
-      if (navigator.vibrate) navigator.vibrate(20);
-    }
+    ctl.c = 0;
+    ctl.d = 0;
     for (const k of Object.keys(down)) btns[k].classList.toggle('down', down[k]);
     btns.gas.classList.toggle('auto', opts.auto);
     const knob = btns.steer.querySelector('.knob');
@@ -499,7 +468,7 @@
     mb.textContent = opts.tilt ? 'Neigen: an' : 'Neigen: aus';
     mb.classList.toggle('on', opts.tilt);
     setTimeout(measure, 30);
-    $('#steer-hint').textContent = opts.tilt ? 'Neigen zum Lenken · hier tippen = Drift' : 'Daumen hier: links / rechts';
+    $('#steer-hint').textContent = 'Daumen hier: links / rechts';
   }
 
   // ------------------------------------------------------------ Einstellungen-Dialog
