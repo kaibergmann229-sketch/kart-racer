@@ -400,7 +400,7 @@ function startRace() {
   }
   loadCourse();
   clearKites();
-  const tight = course.env !== 'islands';
+  const tight = course.env === 'cave' || course.env === 'canyon';
   S.kites = S.players.map((pl, i) => {
     const back = (70 + (i >> 1) * 12) / course.length;
     const sp = course.curve.getPointAt(1 - back);
@@ -587,14 +587,18 @@ function flyKite(k, dt) {
   }
   let targetPitch = c.climb > 0 ? c.climb * MAX_CLIMB : c.climb * MAX_DIVE;
   if (k.speed < 22) targetPitch = Math.min(targetPitch, -(22 - k.speed) * 0.07); // Stroemungsabriss: Nase faellt
-  if (course.env === 'islands' && k.pos.y > 620) targetPitch = Math.min(targetPitch, -0.2);
+  if ((course.env === 'islands' || course.env === 'ice') && k.pos.y > 620) targetPitch = Math.min(targetPitch, -0.2);
   k.pitch += (targetPitch - k.pitch) * Math.min(1, dt * 3);
   if (k.tumbleT <= 0) k.yaw += TURN * Math.sin(k.roll) * dt;
 
   // Zurueck ins Spielfeld lenken
-  const distC = Math.hypot(k.pos.x, k.pos.z);
-  if (course.env === 'islands' && distC > 2000) {
-    const want = Math.atan2(k.pos.x, k.pos.z); // Richtung zur Mitte
+  const bc = course.bounds ? course.bounds.center : null;
+  const bx = bc ? k.pos.x - bc.x : k.pos.x, bz = bc ? k.pos.z - bc.z : k.pos.z;
+  const distC = Math.hypot(bx, bz);
+  const outside = course.bounds ? distC > course.bounds.r || Math.abs(k.pos.y - bc.y) > 900 : (course.env === 'islands' || course.env === 'ice') && distC > 2000;
+  if (outside) {
+    const want = Math.atan2(bx, bz); // Richtung zur Mitte
+    if (course.bounds && Math.abs(k.pos.y - bc.y) > 900) k.pitch += ((k.pos.y > bc.y ? -0.5 : 0.5) - k.pitch) * Math.min(1, dt * 3);
     let d = want - k.yaw;
     d = Math.atan2(Math.sin(d), Math.cos(d));
     k.yaw += Math.sign(d) * Math.min(Math.abs(d), dt * 1.2);
@@ -779,8 +783,9 @@ function useItem(k) {
     SFX.item();
   } else if (it === 'wolke') {
     const pos = k.pos.clone().addScaledVector(f, -32);
-    if (course.env !== 'islands') world.corridorFix(course, pos, k.pathIdx, 6);
-    const R = course.env === 'islands' ? 22 : 16;
+    const corr = course.env === 'cave' || course.env === 'canyon';
+    if (corr) world.corridorFix(course, pos, k.pathIdx, 6);
+    const R = corr ? 16 : 22;
     const group = new THREE.Group();
     for (let i = 0; i < 11; i++) {
       const m = new THREE.Mesh(cloudPuffGeo, cloudMat);
@@ -1066,9 +1071,16 @@ function updateCamera(k, dt, aspect) {
   const desired = tmpV2.copy(k.pos).addScaledVector(f, -9).addScaledVector(UP, 3.6);
   if (!k.camPos) k.camPos = desired.clone();
   k.camPos.lerp(desired, 1 - Math.exp(-dt * 7));
-  if (course.env === 'islands') {
-    const gh = Math.max(world.groundHeight(k.camPos.x, k.camPos.z), 0) + 2;
+  if (course.env === 'islands' || course.env === 'ice') {
+    const gh = Math.max(world.groundFor(course)(k.camPos.x, k.camPos.z), 0) + 2;
     if (k.camPos.y < gh) k.camPos.y = gh;
+  } else if (course.env === 'pc') {
+    const b = course.box;
+    k.camPos.y = Math.max(2, Math.min(b.max.y - 3, k.camPos.y));
+    k.camPos.x = Math.max(b.min.x + 3, Math.min(b.max.x - 3, k.camPos.x));
+    k.camPos.z = Math.max(b.min.z + 3, Math.min(b.max.z - 3, k.camPos.z));
+  } else if (course.env === 'space') {
+    // freier Raum
   } else {
     k.camIdx = world.corridorFix(course, k.camPos, k.camIdx == null ? -1 : k.camIdx, 1.5).idx;
   }
@@ -1106,14 +1118,16 @@ function placeWind(cam, speed) {
     arr[i + 2] = p.z + (((windBase[i + 2] - p.z) % 80) + 80) % 80 - 40;
   }
   windGeo.attributes.position.needsUpdate = true;
-  windMat.opacity = Math.min(0.8, Math.max(0, (speed - 40) / 60));
+  const snow = course.env === 'ice';
+  windMat.size = snow ? 0.22 : 0.05;
+  windMat.opacity = snow ? 0.85 : Math.min(0.8, Math.max(0, (speed - 40) / 60));
 }
 
 // Lobby-Kamera: langsamer Rundflug ueber die Strecke
 const lobbyCam = new THREE.PerspectiveCamera(60, 1, 1, 9000);
 function updateLobbyCam(t) {
-  if (course.env !== 'islands') {
-    // in Hoehle und Schlucht: langsam durch die Strecke fliegen
+  if (course.env !== 'islands' && course.env !== 'ice' && course.env !== 'space') {
+    // in Hoehle, Schlucht und PC: langsam durch die Strecke fliegen
     const u = (t * 0.008) % 1;
     const p = course.curve.getPointAt(u);
     const ahead = course.curve.getPointAt((u + 0.012) % 1);
@@ -1562,7 +1576,7 @@ const Lobby = {
 function drawPreview(cv, co) {
   const c = cv.getContext('2d');
   const g = c.createLinearGradient(0, 0, 0, cv.height);
-  const bgc = { islands: ['#4f8fd6', '#2a6aa0'], cave: ['#3a1a10', '#140806'], canyon: ['#d8a070', '#a86038'] }[co.env];
+  const bgc = { islands: ['#4f8fd6', '#2a6aa0'], cave: ['#3a1a10', '#140806'], canyon: ['#d8a070', '#a86038'], space: ['#05050c', '#000000'], ice: ['#a9d2f0', '#5d8fbf'], pc: ['#163a26', '#0b1a12'] }[co.env];
   g.addColorStop(0, bgc[0]);
   g.addColorStop(1, bgc[1]);
   c.fillStyle = g;
@@ -1578,10 +1592,32 @@ function drawPreview(cv, co) {
   const sc = Math.min((cv.width - 30) / (maxX - minX), (cv.height - 24) / (maxZ - minZ));
   const ox = cv.width / 2 - ((minX + maxX) / 2) * sc, oz = cv.height / 2 - ((minZ + maxZ) / 2) * sc;
   // Inseln grob andeuten
-  if (co.env === 'islands') {
-    c.fillStyle = 'rgba(120,200,110,0.55)';
+  if (co.env === 'space') {
+    for (let i = 0; i < 70; i++) {
+      c.fillStyle = `rgba(255,255,255,${0.3 + ((i * 37) % 10) / 14})`;
+      c.fillRect((i * 97) % cv.width, (i * 53) % cv.height, 1.5, 1.5);
+    }
+    for (const sp of (co.col ? co.col.spheres : [])) {
+      if (sp.r < 40) continue;
+      c.fillStyle = sp.color || 'rgba(200,140,90,0.8)';
+      c.beginPath();
+      c.arc(ox + sp.p.x * sc, oz + sp.p.z * sc, Math.max(3, sp.r * sc), 0, Math.PI * 2);
+      c.fill();
+    }
+  } else if (co.env === 'pc') {
+    c.strokeStyle = 'rgba(220,180,80,0.35)';
+    c.lineWidth = 1;
+    for (let x = 0; x < cv.width; x += 14) { c.beginPath(); c.moveTo(x, 0); c.lineTo(x + 40, cv.height); c.stroke(); }
+    c.fillStyle = 'rgba(40,40,50,0.85)';
+    for (const b of (co.col ? co.col.boxes : [])) {
+      const hu = b.h[0], hv = b.h[2];
+      c.fillRect(ox + (b.c.x - Math.max(hu, hv)) * sc, oz + (b.c.z - Math.min(hu, hv)) * sc, 2 * Math.max(hu, hv) * sc, 2 * Math.min(hu, hv) * sc);
+    }
+  } else if (co.env === 'islands' || co.env === 'ice') {
+    c.fillStyle = co.env === 'ice' ? 'rgba(245,250,255,0.7)' : 'rgba(120,200,110,0.55)';
+    const gf = world.groundFor(co);
     for (let x = minX - 200; x < maxX + 200; x += 40)
-      for (let z = minZ - 200; z < maxZ + 200; z += 40) if (world.groundHeight(x, z) > 2) c.fillRect(ox + x * sc - 2, oz + z * sc - 2, 40 * sc + 1, 40 * sc + 1);
+      for (let z = minZ - 200; z < maxZ + 200; z += 40) if (gf(x, z) > 2) c.fillRect(ox + x * sc - 2, oz + z * sc - 2, 40 * sc + 1, 40 * sc + 1);
   } else {
     // Tunnel bzw. Schlucht als breites Band
     c.strokeStyle = co.env === 'cave' ? 'rgba(255,110,40,0.35)' : 'rgba(80,30,15,0.5)';

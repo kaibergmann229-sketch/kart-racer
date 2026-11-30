@@ -59,6 +59,9 @@ Mit Gleitfluegeln durch leuchtende Ringe am Himmel, fuer bis zu 4 Spieler im Spl
   - Gipfelsturz: ueber den Gipfel, runter aufs Meer (ca. 1:35)
   - Lavahoehle: Tunnel und Hallen ueber einem Lavafluss, Lava beruehren bremst stark (ca. 55 s)
   - Felsschlucht: enge, tiefe Schlucht mit Fluss, die Waende bremsen (ca. 55 s)
+  - Weltall: schwarzer Himmel, um Planeten herum, durch einen Planetenring und ein Asteroidenfeld (ca. 85 s)
+  - Gletscher: um einen Eisberg herum, durch zwei Eistunnel und das Tor einer Eisburg (ca. 70 s)
+  - Im Computer: winzig klein ueber das Motherboard, unter der Grafikkarte durch, zwischen dem Arbeitsspeicher (ca. 80 s)
 - Power-Ups: Lila Ringe liegen auf Umwegen (lila Leuchtpunkte) bzw. in Hoehle und Schlucht an riskanten Stellen nah an Lava, Fluss oder Wand. Jeder lila Ring gibt einmal pro Runde ein zufaelliges Power-Up (wer hinten liegt, bekommt eher die starken):
   - ☄️ Kometenschub: sehr starker Schub fuer gut 2 Sekunden
   - ⛈️ Gewitterwolke: bleibt hinter dir in der Luft, wer durchfliegt, wird stark gebremst
@@ -69,7 +72,7 @@ Mit Gleitfluegeln durch leuchtende Ringe am Himmel, fuer bis zu 4 Spieler im Spl
 ```
 docs/flight/index.html   grosser Bildschirm
 docs/flight/pad.html     Handy-Controller (Neigen in zwei Richtungen)
-docs/flight/world.js     Strecken, Inselwelt, Lavahoehle, Felsschlucht, Kollision
+docs/flight/world.js     Strecken, Inselwelt, Lavahoehle, Felsschlucht, Weltall, Gletscher, PC, Kollision
 docs/flight/glider.js    Spielfigur mit Fluegeln
 docs/flight/game.js      Flugphysik, Ringe, Power-Ups, Splitscreen, Lobby
 ```
