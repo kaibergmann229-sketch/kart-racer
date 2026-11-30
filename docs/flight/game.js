@@ -131,6 +131,8 @@ function pushPhone(id, force) {
     place: k ? k.place : 0,
     stat: k ? phoneStat(k) : '',
     stamina: k ? Math.round(k.stamina * 10) / 10 : 1,
+    item: k && k.item ? ITEMS[k.item].icon : '',
+    itemName: k && k.item ? ITEMS[k.item].name : '',
     cd: S.phase === 'countdown' ? Math.ceil(S.countdown) : 0,
   };
   const str = JSON.stringify(msg);
@@ -200,9 +202,39 @@ function command(c, pl) {
 // ---------------------------------------------------------------- Ringe
 const ringGeo = new THREE.TorusGeometry(1, 0.07, 8, 40);
 const discGeo = new THREE.CircleGeometry(1, 40);
+let itemObjs = [];
+let detourGuides = [];
 function loadCourse() {
   course = COURSES[S.courseIdx];
+  world.setEnv(course);
+  clearEffects();
   for (const r of ringObjs) scene.remove(r.group);
+  for (const r of itemObjs) scene.remove(r.group);
+  for (const g of detourGuides) scene.remove(g);
+  detourGuides = [];
+  itemObjs = course.itemRings.map((r) => {
+    const group = new THREE.Group();
+    const mat = new THREE.MeshBasicMaterial({ color: '#e05bff', fog: false, transparent: true });
+    const torus = new THREE.Mesh(new THREE.TorusGeometry(1, 0.1, 8, 6), mat); // sechseckiger Ring
+    const crystal = new THREE.Mesh(new THREE.OctahedronGeometry(0.32), new THREE.MeshBasicMaterial({ color: '#ffffff', fog: false, transparent: true }));
+    const halo = new THREE.Mesh(discGeo, new THREE.MeshBasicMaterial({ color: '#e05bff', transparent: true, opacity: 0.15, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }));
+    group.add(torus, crystal, halo);
+    group.scale.setScalar(r.r);
+    group.position.copy(r.pos);
+    group.lookAt(tmpV.copy(r.pos).add(r.dir));
+    scene.add(group);
+    if (r.guide) {
+      const pts = r.guide.getSpacedPoints(Math.floor(r.guide.getLength() / 18));
+      const pm = new THREE.PointsMaterial({ color: '#f0a0ff', size: 1.4, map: dotTexture(), transparent: true, opacity: 0.8, depthWrite: false, blending: THREE.AdditiveBlending });
+      pm.onBeforeCompile = (sh) => {
+        sh.vertexShader = sh.vertexShader.replace('#include <fog_vertex>', '#include <fog_vertex>\n gl_PointSize = min(gl_PointSize, 9.0);');
+      };
+      const gp = new THREE.Points(new THREE.BufferGeometry().setFromPoints(pts), pm);
+      scene.add(gp);
+      detourGuides.push(gp);
+    }
+    return { group, mat, crystal, torus, data: r };
+  });
   ringObjs = course.ringList.map((r, i) => {
     const group = new THREE.Group();
     const mat = new THREE.MeshBasicMaterial({ color: '#5fd8ff', transparent: true, opacity: 0.5, fog: false });
@@ -368,13 +400,15 @@ function startRace() {
   }
   loadCourse();
   clearKites();
-  const r0 = course.ringList[0];
-  const yaw0 = Math.atan2(-r0.dir.x, -r0.dir.z);
-  const right = new THREE.Vector3(Math.cos(yaw0), 0, -Math.sin(yaw0));
-  const back = new THREE.Vector3(r0.dir.x, 0, r0.dir.z).normalize();
+  const tight = course.env !== 'islands';
   S.kites = S.players.map((pl, i) => {
-    const off = [-1, 1, -3, 3][i] * 6;
-    const start = r0.pos.clone().addScaledVector(back, -70 - (i >> 1) * 12).addScaledVector(right, off);
+    const back = (70 + (i >> 1) * 12) / course.length;
+    const sp = course.curve.getPointAt(1 - back);
+    const st = course.curve.getTangentAt(1 - back).normalize();
+    const yaw0 = Math.atan2(-st.x, -st.z);
+    const right = new THREE.Vector3(Math.cos(yaw0), 0, -Math.sin(yaw0));
+    const off = [-1, 1, -1, 1][i] * (tight ? 5 : 6) * (i < 2 ? 1 : tight ? 1.5 : 3);
+    const start = sp.clone().addScaledVector(right, off);
     start.y += (i % 2) * 2;
     const mesh = makeGlider(COLORS[pl.slot].main);
     scene.add(mesh);
@@ -408,7 +442,17 @@ function startRace() {
       outside: 0,
       lastRing: null,
       ringFlash: 0,
+      pathIdx: -1,
+      item: null,
+      itemTaken: new Set(),
+      boostT: 0,
+      stormT: 0,
+      tumbleT: 0,
+      shieldT: 0,
+      shield: makeShield(),
+      flashItem: 0,
     };
+    scene.add(k.shield);
     setNameTag(k);
     pl.kite = k;
     return k;
@@ -424,8 +468,9 @@ function startRace() {
   pushAllPhones(true);
 }
 function clearKites() {
+  clearEffects();
   for (const k of S.kites) {
-    scene.remove(k.mesh, k.tag, k.trails[0].mesh, k.trails[1].mesh);
+    scene.remove(k.mesh, k.tag, k.trails[0].mesh, k.trails[1].mesh, k.shield);
     k.trails.forEach((t) => t.mesh.geometry.dispose());
   }
   S.kites = [];
@@ -452,39 +497,69 @@ function ringOf(k) {
 }
 
 // Eingaben eines Spielers in Flug-Befehle uebersetzen
+const KB = {
+  kb1: { flap: ['KeyE', 'ShiftLeft'], item: ['KeyR'], reset: ['KeyQ'] },
+  kb2: { flap: ['Period', 'ShiftRight'], item: ['Enter', 'NumpadEnter'], reset: ['Backspace'] },
+};
+function keyEdge(pl, name, codes) {
+  pl._k = pl._k || {};
+  const down = codes.some((c) => input.keys.has(c));
+  const was = pl._k[name];
+  pl._k[name] = down;
+  return down && !was;
+}
 function controls(pl) {
   const st = input.state(pl.dev);
   const kind = pl.dev.startsWith('pad:') ? 'phone' : pl.dev.startsWith('gp') ? 'gamepad' : 'keyboard';
   let climb = -st.y;
   if (kind !== 'phone' && S.invert) climb = -climb;
-  let flap, brake;
+  let flap, brake, item, reset;
   if (kind === 'keyboard') {
-    flap = st.c;
+    const m = KB[pl.dev];
+    flap = m.flap.some((c) => input.keys.has(c)) ? 1 : 0;
     brake = 0;
+    item = keyEdge(pl, 'item', m.item);
+    reset = keyEdge(pl, 'reset', m.reset);
   } else if (kind === 'gamepad') {
-    flap = Math.max(st.a, st.c);
+    flap = st.a;
     brake = st.b;
+    item = input.pressed(pl.dev, 'c');
+    reset = input.pressed(pl.dev, 'd');
   } else {
     flap = st.a;
     brake = st.b;
+    item = input.pressed(pl.dev, 'c');
+    reset = input.pressed(pl.dev, 'd');
   }
-  return { x: st.x, climb, flap: flap > 0.5, brake: brake > 0.5 ? 1 : 0, reset: input.pressed(pl.dev, 'd') };
+  return { x: st.x, climb, flap: flap > 0.5, brake: brake > 0.5 ? 1 : 0, item, reset };
 }
 
 function flyKite(k, dt) {
   const c = controls(k.pl);
   const racing = S.phase === 'race' && !k.finished;
   if (k.finished) {
-    // Nach dem Ziel: sanft weiterkreisen
-    c.x = 0.35;
-    c.climb = k.pos.y < 120 ? 0.3 : 0;
-    c.flap = false;
+    // Nach dem Ziel: Strecke weiter entlang gleiten (Autopilot)
+    const r = course.ringList[k.nextRing];
+    const dx = r.pos.x - k.pos.x, dz = r.pos.z - k.pos.z;
+    let e = Math.atan2(-dx, -dz) - k.yaw;
+    e = Math.atan2(Math.sin(e), Math.cos(e));
+    c.x = Math.max(-1, Math.min(1, -e * 2.5));
+    const wp = Math.atan2(r.pos.y - k.pos.y, Math.hypot(dx, dz));
+    c.climb = Math.max(-1, Math.min(1, wp * 1.5));
+    c.flap = k.speed < 30;
     c.brake = 0;
+    c.item = false;
+    if (Math.hypot(dx, dz) < 30) k.nextRing = (k.nextRing + 1) % course.rings;
   }
   k.resetCd -= dt;
   k.hitCd -= dt;
   k.msgT -= dt;
   k.ringFlash -= dt;
+  k.flashItem -= dt;
+  k.boostT -= dt;
+  k.stormT -= dt;
+  k.tumbleT -= dt;
+  k.shieldT -= dt;
   if (c.reset && racing && k.resetCd <= 0) {
     const r = k.lastRing || { pos: k.start, dir: course.ringList[0].dir };
     k.pos.copy(r.pos).addScaledVector(r.dir, k.lastRing ? 15 : 0);
@@ -493,22 +568,32 @@ function flyKite(k, dt) {
     k.roll = 0;
     k.speed = 48;
     k.resetCd = 3;
+    k.pathIdx = -1;
     k.prev.copy(k.pos);
     say(k, 'Zurueck am letzten Ring');
   }
+  if (c.item && racing && k.item && k.tumbleT <= 0) useItem(k);
 
   // Lage: Neigen = Kurve, Stick hoch/runter = steigen/sinken
-  const targetRoll = -c.x * MAX_BANK;
-  k.roll += (targetRoll - k.roll) * Math.min(1, dt * 4);
+  if (k.tumbleT > 0) {
+    // getroffen: trudeln
+    k.roll += dt * 9;
+    c.x = 0;
+    c.climb = 0;
+  } else {
+    const targetRoll = -c.x * MAX_BANK;
+    k.roll = Math.atan2(Math.sin(k.roll), Math.cos(k.roll));
+    k.roll += (targetRoll - k.roll) * Math.min(1, dt * 4);
+  }
   let targetPitch = c.climb > 0 ? c.climb * MAX_CLIMB : c.climb * MAX_DIVE;
   if (k.speed < 22) targetPitch = Math.min(targetPitch, -(22 - k.speed) * 0.07); // Stroemungsabriss: Nase faellt
-  if (k.pos.y > 620) targetPitch = Math.min(targetPitch, -0.2);
+  if (course.env === 'islands' && k.pos.y > 620) targetPitch = Math.min(targetPitch, -0.2);
   k.pitch += (targetPitch - k.pitch) * Math.min(1, dt * 3);
-  k.yaw += TURN * Math.sin(k.roll) * dt;
+  if (k.tumbleT <= 0) k.yaw += TURN * Math.sin(k.roll) * dt;
 
   // Zurueck ins Spielfeld lenken
   const distC = Math.hypot(k.pos.x, k.pos.z);
-  if (distC > 2000) {
+  if (course.env === 'islands' && distC > 2000) {
     const want = Math.atan2(k.pos.x, k.pos.z); // Richtung zur Mitte
     let d = want - k.yaw;
     d = Math.atan2(Math.sin(d), Math.cos(d));
@@ -520,70 +605,64 @@ function flyKite(k, dt) {
   const flapping = c.flap && k.stamina > 0.02 && S.phase !== 'countdown';
   k.flap = flapping ? 1 : 0;
   k.brake = c.brake;
-  let acc = -G * Math.sin(k.pitch) - DRAG * k.speed * k.speed * (1 + c.brake * 3) + THRUST;
+  let drag = DRAG * (1 + c.brake * 3);
+  if (k.stormT > 0) drag *= 4;
+  if (k.tumbleT > 0) drag *= 3;
+  let acc = -G * Math.sin(k.pitch) - drag * k.speed * k.speed + THRUST;
+  let maxV = MAX_V;
+  if (k.boostT > 0) {
+    acc += 38;
+    maxV = 170;
+  }
   if (flapping) {
     acc += FLAP;
     k.stamina = Math.max(0, k.stamina - dt / 2.6);
   } else k.stamina = Math.min(1, k.stamina + dt / 7);
-  k.speed = Math.max(MIN_V, Math.min(MAX_V, k.speed + acc * dt));
+  k.speed = Math.max(MIN_V, Math.min(Math.max(maxV, k.speed - 30 * dt), k.speed + acc * dt));
   if (flapping && k.speed < 36) k.pitch += dt * 0.6; // Flattern hebt auch etwas an
 
   k.prev.copy(k.pos);
   const f = forwardOf(k, tmpV);
   k.pos.addScaledVector(f, k.speed * dt);
 
-  // Boden und Wasser
-  const ground = world.groundHeight(k.pos.x, k.pos.z);
-  const floor = Math.max(ground, 0) + 1.3;
-  if (k.pos.y < floor) {
-    k.pos.y = floor;
+  // Boden, Wasser, Felsen, Waende, Lava
+  const hit = world.collide(k);
+  if (hit === 'ceil') {
+    k.pitch = Math.min(k.pitch, -0.05);
+    if (k.msgT < 0.2) say(k, 'In der Schlucht bleiben!');
+  } else if (hit) {
+    if (hit === 'wall' && course.sT) {
+      // an der Wand entlang abgleiten
+      const T = course.sT[k.pathIdx];
+      let want = Math.atan2(-T.x, -T.z);
+      let d = Math.atan2(Math.sin(want - k.yaw), Math.cos(want - k.yaw));
+      if (Math.abs(d) > Math.PI / 2) d = Math.atan2(Math.sin(want + Math.PI - k.yaw), Math.cos(want + Math.PI - k.yaw));
+      k.yaw += d * 0.25;
+    }
+    if (hit === 'ground' || hit === 'water' || hit === 'lava') k.pitch = Math.max(k.pitch, hit === 'lava' ? 0.6 : 0.45);
     if (k.hitCd <= 0) {
-      k.speed *= 0.55;
-      say(k, ground < 0 ? 'Platsch!' : 'Autsch!');
+      k.speed *= hit === 'wall' ? 0.75 : hit === 'lava' ? 0.55 : 0.6;
+      say(k, hit === 'water' ? 'Platsch!' : hit === 'lava' ? 'Heiss!' : 'Autsch!');
       SFX.bump();
       buzz(k.pl, 200);
       k.hitCd = 0.6;
     }
-    k.pitch = Math.max(k.pitch, 0.45);
-  }
-  // Schwebende Felsen
-  for (const fl of world.floaters) {
-    const dx = k.pos.x - fl.x, dz = k.pos.z - fl.z;
-    const d = Math.hypot(dx, dz);
-    if (d < fl.r && k.pos.y < fl.y + 2.5 && k.pos.y > fl.y - fl.r * 1.6 * (1 - d / fl.r)) {
-      if (k.pos.y > fl.y - 3) {
-        k.pos.y = fl.y + 2.5;
-        k.pitch = Math.max(k.pitch, 0.4);
-      } else {
-        k.pos.x = fl.x + (dx / d) * (fl.r + 1);
-        k.pos.z = fl.z + (dz / d) * (fl.r + 1);
-      }
-      if (k.hitCd <= 0) {
-        k.speed *= 0.6;
-        say(k, 'Autsch!');
-        SFX.bump();
-        buzz(k.pl, 200);
-        k.hitCd = 0.6;
-      }
-    }
   }
 
-  if (racing) checkRing(k);
+  if (racing) {
+    checkRing(k);
+    checkItemRings(k);
+  }
 }
 
 function checkRing(k) {
   const r = course.ringList[k.nextRing];
-  const d0 = tmpV2.copy(k.prev).sub(r.pos).dot(r.dir);
-  const d1 = tmpV3.copy(k.pos).sub(r.pos).dot(r.dir);
-  if (!(d0 < 0 && d1 >= 0)) return;
-  const t = d0 / (d0 - d1);
-  const hit = tmpV2.copy(k.prev).lerp(k.pos, t);
-  if (hit.distanceTo(r.pos) > r.r + 1.5) return;
+  if (!crossed(k, r, r.r + 1.5)) return;
   // Ring geschafft
   k.passed++;
   k.lastRing = r;
   k.nextRing = (k.nextRing + 1) % course.rings;
-  k.speed = Math.min(MAX_V, k.speed + course.boost);
+  k.speed = Math.min(Math.max(MAX_V, k.speed), k.speed + course.boost);
   k.stamina = Math.min(1, k.stamina + 0.3);
   k.ringFlash = 0.5;
   buzz(k.pl, 40);
@@ -593,6 +672,7 @@ function checkRing(k) {
     return;
   }
   if ((k.passed - 1) % course.rings === 0) {
+    k.itemTaken.clear(); // Power-Up-Ringe gibt es jede Runde neu
     const lapTime = S.time - k.lapStart;
     k.best = Math.min(k.best, lapTime);
     k.lapStart = S.time;
@@ -609,6 +689,239 @@ function checkRing(k) {
       SFX.lap();
     }
   } else SFX.item();
+}
+
+// Ist der Flieger in diesem Schritt durch die Ringflaeche geflogen?
+function crossed(k, r, radius) {
+  const d0 = tmpV2.copy(k.prev).sub(r.pos).dot(r.dir);
+  const d1 = tmpV3.copy(k.pos).sub(r.pos).dot(r.dir);
+  if (!(d0 < 0 && d1 >= 0)) return false;
+  const t = d0 / (d0 - d1);
+  const hit = tmpV2.copy(k.prev).lerp(k.pos, t);
+  return hit.distanceTo(r.pos) <= radius;
+}
+
+// ---------------------------------------------------------------- Power-Ups
+const ITEMS = {
+  komet: { name: 'Kometenschub', icon: '☄️', hint: 'sehr starker Schub' },
+  wolke: { name: 'Gewitterwolke', icon: '⛈️', hint: 'bremst alle, die durchfliegen' },
+  vogel: { name: 'Wirbelvogel', icon: '🐦', hint: 'jagt den Flieger vor dir' },
+  blase: { name: 'Schutzblase', icon: '🛡️', hint: 'haelt einen Treffer ab' },
+};
+const effects = { clouds: [], birds: [] };
+
+function pickItem(k) {
+  const n = S.kites.length;
+  // 0 = vorne, 1 = hinten
+  const t = n > 1 ? (k.place - 1) / (n - 1) : 0.5;
+  const w = {
+    komet: 8 + 50 * t,
+    wolke: 40 - 28 * t,
+    vogel: n > 1 && k.place > 1 ? 18 + 18 * t : 0,
+    blase: 30 - 18 * t,
+  };
+  let sum = 0;
+  for (const v of Object.values(w)) sum += v;
+  let r = Math.random() * sum;
+  for (const [key, v] of Object.entries(w)) {
+    r -= v;
+    if (r <= 0) return key;
+  }
+  return 'komet';
+}
+
+function checkItemRings(k) {
+  course.itemRings.forEach((ir, i) => {
+    if (k.itemTaken.has(i)) return;
+    if (!crossed(k, ir, ir.r + 2)) return;
+    k.itemTaken.add(i);
+    if (k.item) {
+      say(k, 'Du hast schon ein Power-Up');
+      return;
+    }
+    k.item = pickItem(k);
+    k.flashItem = 1.6;
+    say(k, ITEMS[k.item].icon + ' ' + ITEMS[k.item].name, 1.6);
+    SFX.join();
+    buzz(k.pl, 80);
+    pushPhone(k.pl.padId);
+  });
+}
+
+function makeShield() {
+  const m = new THREE.Mesh(
+    new THREE.IcosahedronGeometry(4.2, 2),
+    new THREE.MeshBasicMaterial({ color: '#8fe8ff', transparent: true, opacity: 0.22, depthWrite: false, blending: THREE.AdditiveBlending, fog: false })
+  );
+  m.visible = false;
+  return m;
+}
+
+const cloudPuffGeo = new THREE.IcosahedronGeometry(1, 1);
+const cloudMat = new THREE.MeshLambertMaterial({ color: '#4b5160', flatShading: true, transparent: true, opacity: 0.92, emissive: '#1a1d26' });
+const boltMat = new THREE.LineBasicMaterial({ color: '#fff27a', fog: false });
+const birdMat = new THREE.MeshLambertMaterial({ color: '#ff9b3d', flatShading: true, emissive: '#7a3000' });
+const birdWingMat = new THREE.MeshLambertMaterial({ color: '#ffe0a0', flatShading: true, side: THREE.DoubleSide, emissive: '#553300' });
+
+function useItem(k) {
+  const it = k.item;
+  k.item = null;
+  pushPhone(k.pl.padId);
+  const f = forwardOf(k, new THREE.Vector3());
+  if (it === 'komet') {
+    k.boostT = 2.6;
+    say(k, '☄️ Kometenschub!', 1.2);
+    SFX.boost();
+    buzz(k.pl, 150);
+  } else if (it === 'blase') {
+    k.shieldT = 15;
+    say(k, '🛡️ Schutzblase an', 1.2);
+    SFX.item();
+  } else if (it === 'wolke') {
+    const pos = k.pos.clone().addScaledVector(f, -32);
+    if (course.env !== 'islands') world.corridorFix(course, pos, k.pathIdx, 6);
+    const R = course.env === 'islands' ? 22 : 16;
+    const group = new THREE.Group();
+    for (let i = 0; i < 11; i++) {
+      const m = new THREE.Mesh(cloudPuffGeo, cloudMat);
+      const a = (i / 11) * Math.PI * 2;
+      m.position.set(Math.cos(a) * R * 0.55 * Math.random(), (Math.random() - 0.5) * R * 0.5, Math.sin(a) * R * 0.55 * Math.random());
+      m.scale.setScalar(R * (0.35 + Math.random() * 0.3));
+      group.add(m);
+    }
+    const pts = [];
+    let p = new THREE.Vector3(0, R * 0.3, 0);
+    for (let i = 0; i < 7; i++) {
+      pts.push(p.clone());
+      p.add(new THREE.Vector3((Math.random() - 0.5) * 8, -R * 0.22, (Math.random() - 0.5) * 8));
+    }
+    const bolt = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), boltMat);
+    group.add(bolt);
+    group.position.copy(pos);
+    scene.add(group);
+    effects.clouds.push({ pos, R, owner: k, t: 22, group, bolt });
+    say(k, '⛈️ Gewitterwolke hinter dir', 1.2);
+    SFX.oil();
+  } else if (it === 'vogel') {
+    const target = S.kites.find((o) => o.place === k.place - 1 && !o.finished) || null;
+    const group = new THREE.Group();
+    const body = new THREE.Mesh(new THREE.ConeGeometry(0.7, 2.6, 6).rotateX(-Math.PI / 2), birdMat);
+    group.add(body);
+    const wings = [];
+    for (const s of [-1, 1]) {
+      const w = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 1.2).translate(1.3 * s, 0, 0.3).rotateX(-Math.PI / 2), birdWingMat);
+      group.add(w);
+      wings.push(w);
+    }
+    group.scale.setScalar(1.4);
+    const pos = k.pos.clone().addScaledVector(f, 6);
+    group.position.copy(pos);
+    scene.add(group);
+    effects.birds.push({ pos, dir: f.clone(), speed: Math.max(90, k.speed + 30), target, owner: k, t: 7, group, wings });
+    say(k, target ? '🐦 Wirbelvogel jagt ' + target.pl.name : '🐦 Wirbelvogel', 1.4);
+    SFX.boost();
+  }
+}
+
+function hitBy(k, what) {
+  if (k.shieldT > 0) {
+    k.shieldT = 0;
+    k.hitImmune = 1;
+    say(k, 'Schutzblase geplatzt!', 1.2);
+    SFX.bump();
+    buzz(k.pl, 120);
+    return;
+  }
+  if (what === 'wolke') {
+    if (k.stormT <= 0) {
+      k.speed = Math.min(k.speed, 30);
+      say(k, '⛈️ Gewitter!', 1.4);
+      SFX.spin();
+      buzz(k.pl, 350);
+    }
+    k.stormT = Math.max(k.stormT, 0.5);
+  } else {
+    k.tumbleT = 1.4;
+    k.speed *= 0.5;
+    say(k, '🐦 Erwischt!', 1.4);
+    SFX.spin();
+    buzz(k.pl, 400);
+  }
+}
+
+function updateEffects(dt) {
+  for (const k of S.kites) k.hitImmune = (k.hitImmune || 0) - dt;
+  for (const cl of effects.clouds) {
+    cl.t -= dt;
+    for (const k of S.kites) {
+      if (k === cl.owner || k.finished || k.hitImmune > 0) continue;
+      if (k.pos.distanceTo(cl.pos) < cl.R) hitBy(k, 'wolke');
+    }
+  }
+  for (const b of effects.birds) {
+    b.t -= dt;
+    b.speed = Math.min(185, b.speed + 40 * dt);
+    if (b.target && !b.target.finished) {
+      const want = tmpV.copy(b.target.pos).sub(b.pos).normalize();
+      b.dir.lerp(want, Math.min(1, dt * 3.5)).normalize();
+    }
+    b.pos.addScaledVector(b.dir, b.speed * dt);
+    for (const k of S.kites) {
+      if (k === b.owner || k.finished || k.hitImmune > 0) continue;
+      if (k.pos.distanceTo(b.pos) < 5.5) {
+        hitBy(k, 'vogel');
+        b.t = 0;
+      }
+    }
+  }
+  for (const list of [effects.clouds, effects.birds]) {
+    for (let i = list.length - 1; i >= 0; i--) {
+      if (list[i].t <= 0) {
+        scene.remove(list[i].group);
+        list.splice(i, 1);
+      }
+    }
+  }
+}
+
+function clearEffects() {
+  for (const list of [effects.clouds, effects.birds]) {
+    for (const e of list) scene.remove(e.group);
+    list.length = 0;
+  }
+}
+
+function renderEffects(t) {
+  for (const cl of effects.clouds) {
+    cl.bolt.visible = Math.sin(t * 23 + cl.pos.x) > 0.7;
+    cl.group.rotation.y = t * 0.2;
+    const fade = Math.min(1, cl.t / 2);
+    cl.group.scale.setScalar(0.3 + 0.7 * fade);
+  }
+  for (const b of effects.birds) {
+    b.group.position.copy(b.pos);
+    b.group.lookAt(tmpV.copy(b.pos).sub(b.dir));
+    const fl = Math.sin(t * 30) * 0.6;
+    b.wings[0].rotation.z = fl;
+    b.wings[1].rotation.z = -fl;
+  }
+  for (const k of S.kites) {
+    k.shield.visible = k.shieldT > 0;
+    if (k.shield.visible) {
+      k.shield.position.copy(k.pos);
+      k.shield.material.opacity = 0.16 + 0.08 * Math.sin(t * 6) + (k.shieldT < 3 ? 0.1 * Math.sin(t * 20) : 0);
+    }
+  }
+}
+
+function paintItemRings(k, t) {
+  itemObjs.forEach((o, i) => {
+    const taken = k && k.itemTaken.has(i);
+    o.crystal.visible = !taken;
+    o.crystal.rotation.set(t * 1.3, t * 2, 0);
+    o.mat.opacity = taken ? 0.25 : 1;
+    o.torus.rotation.z = t * 0.8;
+  });
 }
 
 function say(k, text, t) {
@@ -657,6 +970,7 @@ function step(dt) {
   } else if (S.phase === 'race') {
     S.time += dt;
     for (const k of S.kites) flyKite(k, dt);
+    updateEffects(dt);
     updatePlaces();
     const done = S.kites.every((k) => k.finished);
     if (S.endTimer > 0) {
@@ -752,15 +1066,19 @@ function updateCamera(k, dt, aspect) {
   const desired = tmpV2.copy(k.pos).addScaledVector(f, -9).addScaledVector(UP, 3.6);
   if (!k.camPos) k.camPos = desired.clone();
   k.camPos.lerp(desired, 1 - Math.exp(-dt * 7));
-  const gh = Math.max(world.groundHeight(k.camPos.x, k.camPos.z), 0) + 2;
-  if (k.camPos.y < gh) k.camPos.y = gh;
+  if (course.env === 'islands') {
+    const gh = Math.max(world.groundHeight(k.camPos.x, k.camPos.z), 0) + 2;
+    if (k.camPos.y < gh) k.camPos.y = gh;
+  } else {
+    k.camIdx = world.corridorFix(course, k.camPos, k.camIdx == null ? -1 : k.camIdx, 1.5).idx;
+  }
   const cam = k.cam;
   cam.position.copy(k.camPos);
   const right = rightOf(k, tmpV3);
-  const a = k.roll * 0.45;
+  const a = k.tumbleT > 0 ? 0 : k.roll * 0.45;
   cam.up.set(0, Math.cos(a), 0).addScaledVector(right, -Math.sin(a)).normalize();
   cam.lookAt(tmpV2.copy(k.pos).addScaledVector(f, 10).addScaledVector(UP, 0.6));
-  const fov = 68 + Math.min(1, Math.max(0, (k.speed - 35) / 80)) * 22;
+  const fov = 68 + Math.min(1, Math.max(0, (k.speed - 35) / 80)) * 22 + (k.boostT > 0 ? 10 : 0);
   cam.fov += (fov - cam.fov) * Math.min(1, dt * 3);
   cam.aspect = aspect;
   cam.updateProjectionMatrix();
@@ -794,11 +1112,20 @@ function placeWind(cam, speed) {
 // Lobby-Kamera: langsamer Rundflug ueber die Strecke
 const lobbyCam = new THREE.PerspectiveCamera(60, 1, 1, 9000);
 function updateLobbyCam(t) {
-  const u = (t * 0.012) % 1;
-  const p = course.curve.getPointAt(u);
-  const ahead = course.curve.getPointAt((u + 0.04) % 1);
-  lobbyCam.position.set(p.x * 1.15, p.y + 90, p.z * 1.15);
-  lobbyCam.lookAt(ahead.x, ahead.y - 20, ahead.z);
+  if (course.env !== 'islands') {
+    // in Hoehle und Schlucht: langsam durch die Strecke fliegen
+    const u = (t * 0.008) % 1;
+    const p = course.curve.getPointAt(u);
+    const ahead = course.curve.getPointAt((u + 0.012) % 1);
+    lobbyCam.position.set(p.x, p.y + 4, p.z);
+    lobbyCam.lookAt(ahead.x, ahead.y, ahead.z);
+  } else {
+    const u = (t * 0.012) % 1;
+    const p = course.curve.getPointAt(u);
+    const ahead = course.curve.getPointAt((u + 0.04) % 1);
+    lobbyCam.position.set(p.x * 1.15, p.y + 90, p.z * 1.15);
+    lobbyCam.lookAt(ahead.x, ahead.y - 20, ahead.z);
+  }
   lobbyCam.aspect = W / H;
   lobbyCam.updateProjectionMatrix();
 }
@@ -821,7 +1148,8 @@ function frame(now) {
 }
 
 function render(dt, t) {
-  for (const fl of world.floaters) fl.mesh.position.y = fl.y + Math.sin(t * 0.5 + fl.phase) * 1.5;
+  world.update(t);
+  renderEffects(t);
   const kites = S.kites;
   // Figuren und Spuren
   for (const k of kites) {
@@ -841,6 +1169,7 @@ function render(dt, t) {
   if (!kites.length || S.phase === 'lobby') {
     updateLobbyCam(t);
     paintRings(null, t);
+    paintItemRings(null, t);
     windMat.opacity = 0;
     renderer.setViewport(0, 0, W, H);
     renderer.setScissor(0, 0, W, H);
@@ -852,6 +1181,7 @@ function render(dt, t) {
     const [x, y, w, h] = vps[i];
     updateCamera(k, dt, w / h);
     paintRings(k, t);
+    paintItemRings(k, t);
     placeWind(k.cam, k.speed);
     for (const o of kites) {
       o.tag.visible = o !== k;
@@ -930,6 +1260,50 @@ function drawHud(k, x, y, w, h, t) {
   c.fillRect(bx + 6 * s, by + 36 * s, 196 * s, 10 * s);
   c.fillStyle = k.stamina > 0.25 ? '#7fe3ff' : '#ff9b6b';
   c.fillRect(bx + 6 * s, by + 36 * s, 196 * s * k.stamina, 10 * s);
+
+  // Power-Up-Feld oben in der Mitte
+  {
+    const bs = 64 * s;
+    const ix = x + w / 2 - bs / 2, iy = y + 12 * s;
+    const pulse = k.flashItem > 0 ? 1 + 0.15 * Math.sin(t * 20) : 1;
+    c.save();
+    c.translate(ix + bs / 2, iy + bs / 2);
+    c.scale(pulse, pulse);
+    c.fillStyle = k.item ? 'rgba(80,20,100,0.75)' : 'rgba(10,20,30,0.4)';
+    c.strokeStyle = k.item ? '#e05bff' : 'rgba(255,255,255,0.2)';
+    c.lineWidth = 3 * s;
+    c.beginPath();
+    c.roundRect(-bs / 2, -bs / 2, bs, bs, 14 * s);
+    c.fill();
+    c.stroke();
+    c.textAlign = 'center';
+    c.textBaseline = 'middle';
+    if (k.item) {
+      c.font = `${38 * s}px system-ui, "Apple Color Emoji", "Segoe UI Emoji", sans-serif`;
+      c.fillText(ITEMS[k.item].icon, 0, 2 * s);
+    }
+    c.restore();
+    if (k.item) {
+      c.textAlign = 'center';
+      c.textBaseline = 'top';
+      c.font = `700 ${13 * s}px system-ui, sans-serif`;
+      c.fillStyle = '#f3c9ff';
+      c.fillText(ITEMS[k.item].name, x + w / 2, iy + bs + 6 * s);
+      c.textAlign = 'left';
+    }
+  }
+  // Gewitter: grauer Schleier, Kometenschub: gluehender Rand
+  if (k.stormT > 0) {
+    c.fillStyle = `rgba(60,64,80,${Math.min(0.55, k.stormT * 0.5)})`;
+    c.fillRect(x, y, w, h);
+  }
+  if (k.boostT > 0) {
+    const gr = c.createRadialGradient(x + w / 2, y + h / 2, Math.min(w, h) * 0.3, x + w / 2, y + h / 2, Math.max(w, h) * 0.7);
+    gr.addColorStop(0, 'rgba(255,140,40,0)');
+    gr.addColorStop(1, `rgba(255,140,40,${Math.min(0.5, k.boostT * 0.3)})`);
+    c.fillStyle = gr;
+    c.fillRect(x, y, w, h);
+  }
 
   // Pfeil oder Entfernung zum naechsten Ring
   if (!k.finished && S.phase !== 'results') {
@@ -1022,14 +1396,31 @@ function drawHud(k, x, y, w, h, t) {
   c.textBaseline = 'alphabetic';
 }
 
+function courseBounds(co) {
+  if (co._b) return co._b;
+  let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+  for (const p of co.path) {
+    minX = Math.min(minX, p.x);
+    maxX = Math.max(maxX, p.x);
+    minZ = Math.min(minZ, p.z);
+    maxZ = Math.max(maxZ, p.z);
+  }
+  co._b = { cx: (minX + maxX) / 2, cz: (minZ + maxZ) / 2, half: Math.max(maxX - minX, maxZ - minZ) / 2 };
+  return co._b;
+}
 function drawMinimap(cx, cy, r) {
   const c = hctx;
-  const scale = r / 1050;
+  const b = courseBounds(course);
+  const scale = (r * 0.9) / b.half;
+  cx -= b.cx * scale;
+  cy -= b.cz * scale;
   c.save();
   c.fillStyle = 'rgba(10,20,30,0.6)';
   c.beginPath();
-  c.arc(cx, cy, r + 8, 0, Math.PI * 2);
+  c.arc(cx + b.cx * scale, cy + b.cz * scale, r + 8, 0, Math.PI * 2);
   c.fill();
+  c.fillStyle = '#e05bff';
+  for (const ir of course.itemRings) c.fillRect(cx + ir.pos.x * scale - 2.5, cy + ir.pos.z * scale - 2.5, 5, 5);
   c.strokeStyle = 'rgba(191,243,255,0.7)';
   c.lineWidth = 2;
   c.beginPath();
@@ -1044,7 +1435,7 @@ function drawMinimap(cx, cy, r) {
     c.strokeStyle = '#000';
     c.lineWidth = 1.5;
     c.beginPath();
-    c.arc(cx + Math.max(-1.1 * r, Math.min(1.1 * r, k.pos.x * scale)), cy + Math.max(-1.1 * r, Math.min(1.1 * r, k.pos.z * scale)), 5, 0, Math.PI * 2);
+    c.arc(cx + k.pos.x * scale, cy + k.pos.z * scale, 5, 0, Math.PI * 2);
     c.fill();
     c.stroke();
   }
@@ -1148,7 +1539,7 @@ const Lobby = {
       COURSES.forEach((co, i) => {
         const b = document.createElement('button');
         b.className = 'course';
-        b.innerHTML = `<canvas width="320" height="150"></canvas><b>${co.name}</b><small>${co.sub} · ${co.rings} Ringe</small><span class="diff">${'★'.repeat(co.diff)}</span>`;
+        b.innerHTML = `<canvas width="320" height="130"></canvas><b>${co.name}</b><small>${co.sub} · ${co.rings} Ringe</small><span class="diff">${'★'.repeat(co.diff)}</span>`;
         drawPreview(b.querySelector('canvas'), co);
         b.onclick = () => {
           S.courseIdx = i;
@@ -1171,8 +1562,9 @@ const Lobby = {
 function drawPreview(cv, co) {
   const c = cv.getContext('2d');
   const g = c.createLinearGradient(0, 0, 0, cv.height);
-  g.addColorStop(0, '#4f8fd6');
-  g.addColorStop(1, '#2a6aa0');
+  const bgc = { islands: ['#4f8fd6', '#2a6aa0'], cave: ['#3a1a10', '#140806'], canyon: ['#d8a070', '#a86038'] }[co.env];
+  g.addColorStop(0, bgc[0]);
+  g.addColorStop(1, bgc[1]);
   c.fillStyle = g;
   c.fillRect(0, 0, cv.width, cv.height);
   let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity, maxY = 0;
@@ -1186,9 +1578,20 @@ function drawPreview(cv, co) {
   const sc = Math.min((cv.width - 30) / (maxX - minX), (cv.height - 24) / (maxZ - minZ));
   const ox = cv.width / 2 - ((minX + maxX) / 2) * sc, oz = cv.height / 2 - ((minZ + maxZ) / 2) * sc;
   // Inseln grob andeuten
-  c.fillStyle = 'rgba(120,200,110,0.55)';
-  for (let x = minX - 200; x < maxX + 200; x += 40)
-    for (let z = minZ - 200; z < maxZ + 200; z += 40) if (world.groundHeight(x, z) > 2) c.fillRect(ox + x * sc - 2, oz + z * sc - 2, 40 * sc + 1, 40 * sc + 1);
+  if (co.env === 'islands') {
+    c.fillStyle = 'rgba(120,200,110,0.55)';
+    for (let x = minX - 200; x < maxX + 200; x += 40)
+      for (let z = minZ - 200; z < maxZ + 200; z += 40) if (world.groundHeight(x, z) > 2) c.fillRect(ox + x * sc - 2, oz + z * sc - 2, 40 * sc + 1, 40 * sc + 1);
+  } else {
+    // Tunnel bzw. Schlucht als breites Band
+    c.strokeStyle = co.env === 'cave' ? 'rgba(255,110,40,0.35)' : 'rgba(80,30,15,0.5)';
+    c.lineWidth = 12;
+    c.lineJoin = 'round';
+    c.beginPath();
+    co.path.forEach((p, i) => (i ? c.lineTo(ox + p.x * sc, oz + p.z * sc) : c.moveTo(ox + p.x * sc, oz + p.z * sc)));
+    c.closePath();
+    c.stroke();
+  }
   c.lineWidth = 3;
   for (let i = 0; i < co.path.length; i++) {
     const a = co.path[i], b = co.path[(i + 1) % co.path.length];
@@ -1198,6 +1601,12 @@ function drawPreview(cv, co) {
     c.moveTo(ox + a.x * sc, oz + a.z * sc);
     c.lineTo(ox + b.x * sc, oz + b.z * sc);
     c.stroke();
+  }
+  c.fillStyle = '#e05bff';
+  for (const ir of co.itemRings) {
+    c.beginPath();
+    c.arc(ox + ir.pos.x * sc, oz + ir.pos.z * sc, 4, 0, Math.PI * 2);
+    c.fill();
   }
   for (const r of co.ringList) {
     c.fillStyle = '#ffcf4a';
@@ -1249,4 +1658,4 @@ loadCourse();
 Lobby.render();
 Lobby.updateJoin();
 requestAnimationFrame(frame);
-window.__flight = { S, COURSES, world, startRace, addPlayer, input, step, DT };
+window.__flight = { S, COURSES, world, startRace, addPlayer, input, step, DT, useItem, effects };

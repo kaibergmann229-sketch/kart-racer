@@ -43,25 +43,35 @@ Zweites Spiel im selben Ordner: **https://kaibergmann229-sketch.github.io/kart-r
 
 Mit Gleitfluegeln durch leuchtende Ringe am Himmel, fuer bis zu 4 Spieler im Splitscreen. Sturzflug macht schnell, steigen macht langsam, jeder Ring gibt Schwung. Der goldene Ring ist der naechste, der weisse der uebernaechste.
 
-| Controller | Kurven | Steigen / Sinken | Flattern (Schwung, kostet Kraft) | Bremse | Zurueck zum Ring |
-|---|---|---|---|---|---|
-| Handy, Neigen | kippen wie ein Lenkrad | zu dir kippen / nach vorne kippen | rechts | links | Knopf "Zum Ring" |
-| Handy, Tasten | Daumen-Stick links/rechts | Daumen hoch / runter | FLATTERN | BREMSE | Knopf "Zum Ring" |
-| Gamepad | Stick | Stick | `A` / `RT` | `B` / `LT` | `Y` |
-| Tastatur 1 | `A` / `D` | `W` / `S` | `E` | - | `Q` |
-| Tastatur 2 | Pfeile | Pfeile | `.` | - | `Enter` |
+| Controller | Kurven | Steigen / Sinken | Flattern (Schwung, kostet Kraft) | Bremse | Power-Up | Zurueck zum Ring |
+|---|---|---|---|---|---|---|
+| Handy, Neigen | kippen wie ein Lenkrad | zu dir kippen / nach vorne kippen | rechts | links unten | links oben (lila) | Knopf "Zum Ring" |
+| Handy, Tasten | Daumen-Stick links/rechts | Daumen hoch / runter | FLATTERN | BREMSE | lila Knopf | Knopf "Zum Ring" |
+| Gamepad | Stick | Stick | `A` / `RT` | `B` / `LT` | `X` / `RB` | `Y` |
+| Tastatur 1 | `A` / `D` | `W` / `S` | `E` | - | `R` | `Q` |
+| Tastatur 2 | Pfeile | Pfeile | `.` | - | `Enter` | `Backspace` |
 
 - Die Mitte fuers Neigen wird bei jedem Countdown neu gesetzt: einfach das Handy bequem halten.
 - In der Lobby schaltet "Hoch = steigen / Hoch = sinken" die Hoch-Richtung fuer Gamepad und Tastatur um.
-- Strecken: "Inselrunde" (leicht, ca. 1 Minute pro Runde) und "Gipfelsturz" (ueber den Berg, runter aufs Meer, ca. 1,5 Minuten).
+- Strecken (ungefaehre Rundenzeit):
+  - Inselrunde: leicht, einmal um den grossen Berg (ca. 1 Minute)
+  - Kuestenflug: tief uebers Wasser, durch eine Schlucht quer durch die Insel, Slalom um Felsnadeln und durch Felsboegen (ca. 1:20)
+  - Gipfelsturz: ueber den Gipfel, runter aufs Meer (ca. 1:35)
+  - Lavahoehle: Tunnel und Hallen ueber einem Lavafluss, Lava beruehren bremst stark (ca. 55 s)
+  - Felsschlucht: enge, tiefe Schlucht mit Fluss, die Waende bremsen (ca. 55 s)
+- Power-Ups: Lila Ringe liegen auf Umwegen (lila Leuchtpunkte) bzw. in Hoehle und Schlucht an riskanten Stellen nah an Lava, Fluss oder Wand. Jeder lila Ring gibt einmal pro Runde ein zufaelliges Power-Up (wer hinten liegt, bekommt eher die starken):
+  - ☄️ Kometenschub: sehr starker Schub fuer gut 2 Sekunden
+  - ⛈️ Gewitterwolke: bleibt hinter dir in der Luft, wer durchfliegt, wird stark gebremst
+  - 🐦 Wirbelvogel: jagt den Flieger direkt vor dir, ein Treffer laesst ihn trudeln
+  - 🛡️ Schutzblase: haelt 15 Sekunden lang einen Treffer ab
 - Gebaut mit Three.js (MIT, `flight/three.module.min.js`). Eigene Figuren aus einfachen Formen.
 
 ```
 docs/flight/index.html   grosser Bildschirm
 docs/flight/pad.html     Handy-Controller (Neigen in zwei Richtungen)
-docs/flight/world.js     Inseln, Meer, Himmel, Wolken, Ringstrecken
+docs/flight/world.js     Strecken, Inselwelt, Lavahoehle, Felsschlucht, Kollision
 docs/flight/glider.js    Spielfigur mit Fluegeln
-docs/flight/game.js      Flugphysik, Ringe, Splitscreen, Lobby
+docs/flight/game.js      Flugphysik, Ringe, Power-Ups, Splitscreen, Lobby
 ```
 
 ## Ohne Internet spielen (optional)

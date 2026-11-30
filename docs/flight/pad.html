@@ -42,8 +42,14 @@
   #stick .lbl { position: absolute; font-size: 12px; font-weight: 700; opacity: 0.55; letter-spacing: 0.5px; }
   #b-flap, #t-flap { background: color-mix(in srgb, #4fc3f7 35%, transparent); border-color: #4fc3f7; }
   #b-brake, #t-brake { background: color-mix(in srgb, #e8423a 28%, transparent); border-color: #e8423a; }
-  #b-flap { left: 0; right: 0; top: 0; height: 62%; font-size: 26px; }
-  #b-brake { left: 0; right: 0; bottom: 0; height: 35%; font-size: 20px; }
+  #b-flap { left: 0; right: 0; top: 0; height: 48%; font-size: 24px; }
+  #b-item { left: 0; right: 0; top: 51%; height: 24%; }
+  #b-brake { left: 0; right: 0; bottom: 0; height: 22%; font-size: 18px; }
+  .item { background: color-mix(in srgb, #e05bff 30%, transparent); border-color: #e05bff; flex-direction: row; gap: 10px; font-size: 16px; }
+  .item.empty { opacity: 0.35; }
+  .item .ico { font-size: 30px; }
+  #t-item { left: 0; right: 0; top: 0; height: 40%; }
+  #t-brake2 { left: 0; right: 0; bottom: 0; height: 57%; }
   .tiltzones { grid-template-columns: 1fr 0.8fr 1fr; }
   #t-brake, #t-flap { inset: 0; font-size: 28px; }
   .tiltview { position: absolute; left: 50%; top: 50%; width: min(92%, calc(100vh - 130px)); aspect-ratio: 1; transform: translate(-50%, -50%); border-radius: 50%; border: 2px solid rgba(255,255,255,0.15); background: rgba(255,255,255,0.03); }
@@ -106,11 +112,12 @@
     <div class="zone"><div class="btn" id="stick"><span class="lbl" style="top:10px">steigen</span><span class="lbl" style="bottom:10px">Sturzflug</span><span class="lbl" style="left:12px">links</span><span class="lbl" style="right:12px">rechts</span><div class="knob"></div></div></div>
     <div class="zone">
       <div class="btn" id="b-flap">FLATTERN<small>gibt Schwung, kostet Kraft</small></div>
+      <div class="btn item empty" id="b-item"><span class="ico"></span><span class="iname">kein Power-Up</span></div>
       <div class="btn" id="b-brake">BREMSE</div>
     </div>
   </div>
   <div class="zones tiltzones" id="tiltzones" hidden>
-    <div class="zone"><div class="btn" id="t-brake">BREMSE<small>linker Daumen</small></div></div>
+    <div class="zone"><div class="btn item empty" id="t-item"><span class="ico"></span><span class="iname">kein Power-Up</span></div><div class="btn" id="t-brake" style="inset:auto 0 0 0;height:57%">BREMSE<small>linker Daumen</small></div></div>
     <div class="zone">
       <div class="tilt-lbl" style="top:0">zu dir = steigen</div>
       <div class="tiltview"><div id="tilt-dot"></div></div>
@@ -239,6 +246,12 @@
       $('#cd-num').textContent = st.cd;
       $('#cd-hint').textContent = opts.tilt ? 'Handy bequem halten - das ist die Mitte' : '';
       $('#stat').textContent = st.stat || '';
+      for (const id of ['#b-item', '#t-item']) {
+        const el = $(id);
+        el.classList.toggle('empty', !st.item);
+        el.querySelector('.ico').textContent = st.item || '';
+        el.querySelector('.iname').textContent = st.item ? st.itemName : 'kein Power-Up';
+      }
       $('#stam').style.width = Math.round((st.stamina == null ? 1 : st.stamina) * 100) + '%';
     } else if (st.phase === 'results') {
       show('s-results');
@@ -275,9 +288,9 @@
   // ------------------------------------------------------------ Eingaben
   const pointers = new Map();
   const ctl = { x: 0, y: 0, a: 0, b: 0 };
-  const counters = { d: 0 };
+  const counters = { d: 0, c: 0 };
   let tiltX = 0, tiltY = 0;
-  const btns = { flap: $('#b-flap'), brake: $('#b-brake'), stick: $('#stick'), tflap: $('#t-flap'), tbrake: $('#t-brake') };
+  const btns = { flap: $('#b-flap'), brake: $('#b-brake'), stick: $('#stick'), tflap: $('#t-flap'), tbrake: $('#t-brake'), item: $('#b-item'), titem: $('#t-item') };
   let rects = {};
   function measure() {
     for (const [k, el] of Object.entries(btns)) rects[k] = el.getBoundingClientRect();
@@ -338,6 +351,16 @@
     e.preventDefault();
     if (!rects.stick || rects.stick.width === 0) measure();
     pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    // Power-Up: jeder Tipp zaehlt einmal
+    const ib = opts.tilt ? rects.titem : rects.item;
+    if (ib && hit(ib, e.clientX, e.clientY)) {
+      counters.c++;
+      sendNow(true);
+      if (navigator.vibrate) navigator.vibrate(30);
+      const el = opts.tilt ? btns.titem : btns.item;
+      el.classList.add('down');
+      setTimeout(() => el.classList.remove('down'), 120);
+    }
     if (!opts.tilt && rects.stick && hit(rects.stick, e.clientX, e.clientY) && stickPointer === null) {
       // Der Stick beginnt dort, wo der Daumen aufsetzt
       stickPointer = e.pointerId;
@@ -375,7 +398,7 @@
   let lastSent = '';
   let lastSentAt = 0;
   function sendNow(force) {
-    const msg = { k: 'in', x: +ctl.x.toFixed(3), y: +ctl.y.toFixed(3), a: ctl.a, b: ctl.b, c: 0, d: 0, start: 0, n: { d: counters.d } };
+    const msg = { k: 'in', x: +ctl.x.toFixed(3), y: +ctl.y.toFixed(3), a: ctl.a, b: ctl.b, c: 0, d: 0, start: 0, n: { d: counters.d, c: counters.c } };
     const s = JSON.stringify(msg);
     const now = performance.now();
     if (!force && s === lastSent && now - lastSentAt < 100) return;
