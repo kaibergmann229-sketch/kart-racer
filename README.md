@@ -37,6 +37,33 @@ Die Handys brauchen zum Verbinden kurz Internet (WLAN oder mobile Daten). Danach
 - Motorgeraeusch je Auto (bei 2 Spielern links und rechts im Stereo), Reifenquietschen am Haftlimit.
 - Eigene, generische Rennwagen ohne echte Teams, Marken oder Fahrer.
 
+## Wolkenflieger (Flugspiel)
+
+Zweites Spiel im selben Ordner: **https://kaibergmann229-sketch.github.io/kart-racer/flight/**
+
+Mit Gleitfluegeln durch leuchtende Ringe am Himmel, fuer bis zu 4 Spieler im Splitscreen. Sturzflug macht schnell, steigen macht langsam, jeder Ring gibt Schwung. Der goldene Ring ist der naechste, der weisse der uebernaechste.
+
+| Controller | Kurven | Steigen / Sinken | Flattern (Schwung, kostet Kraft) | Bremse | Zurueck zum Ring |
+|---|---|---|---|---|---|
+| Handy, Neigen | kippen wie ein Lenkrad | zu dir kippen / nach vorne kippen | rechts | links | Knopf "Zum Ring" |
+| Handy, Tasten | Daumen-Stick links/rechts | Daumen hoch / runter | FLATTERN | BREMSE | Knopf "Zum Ring" |
+| Gamepad | Stick | Stick | `A` / `RT` | `B` / `LT` | `Y` |
+| Tastatur 1 | `A` / `D` | `W` / `S` | `E` | - | `Q` |
+| Tastatur 2 | Pfeile | Pfeile | `.` | - | `Enter` |
+
+- Die Mitte fuers Neigen wird bei jedem Countdown neu gesetzt: einfach das Handy bequem halten.
+- In der Lobby schaltet "Hoch = steigen / Hoch = sinken" die Hoch-Richtung fuer Gamepad und Tastatur um.
+- Strecken: "Inselrunde" (leicht, ca. 1 Minute pro Runde) und "Gipfelsturz" (ueber den Berg, runter aufs Meer, ca. 1,5 Minuten).
+- Gebaut mit Three.js (MIT, `flight/three.module.min.js`). Eigene Figuren aus einfachen Formen.
+
+```
+docs/flight/index.html   grosser Bildschirm
+docs/flight/pad.html     Handy-Controller (Neigen in zwei Richtungen)
+docs/flight/world.js     Inseln, Meer, Himmel, Wolken, Ringstrecken
+docs/flight/glider.js    Spielfigur mit Fluegeln
+docs/flight/game.js      Flugphysik, Ringe, Splitscreen, Lobby
+```
+
 ## Ohne Internet spielen (optional)
 
 Mit Python 3 geht es auch komplett offline: `server.py` starten (Windows: `start-windows.bat`, Mac: `start-mac.command`). Dann laeuft die Seite unter `http://localhost:8080`. Neigen braucht in diesem Fall die https-Adresse aus der Lobby und eine einmal bestaetigte Zertifikatswarnung.
