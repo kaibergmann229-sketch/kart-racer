@@ -2,6 +2,8 @@
 import * as THREE from './three.module.min.js';
 import { buildWorld, COURSES } from './world.js';
 import { makeGlider, animateGlider } from './glider.js';
+import { layoutWinds, applyWinds, buildWinds } from './winds.js';
+for (const co of COURSES) layoutWinds(co);
 
 const COLORS = [
   { name: 'Rot', main: '#ff5a4e' },
@@ -41,6 +43,8 @@ const S = {
   courseIdx: Number(localStorage.getItem('flight.course') || 0) % COURSES.length,
   laps: Number(localStorage.getItem('flight.laps') || 2),
   invert: localStorage.getItem('flight.invert') === '1',
+  mode: localStorage.getItem('flight.mode') === 'gp' ? 'gp' : 'race',
+  gp: null,
   players: [],
   kites: [],
   time: 0,
@@ -129,7 +133,10 @@ function pushPhone(id, force) {
     slot: pl ? pl.slot : -1,
     color: pl ? COLORS[pl.slot].main : '#888',
     name: pl ? pl.name : p.name,
-    track: COURSES[S.courseIdx].name,
+    track: trackLabel(),
+    mode: S.mode === 'gp' ? 'Grand Prix' : 'Einzelrennen',
+    gp: S.gp && S.phase === 'results' && pl ? 'Grand Prix: Platz ' + (gpStandings().indexOf(pl) + 1) + ' · ' + (pl.gpPts || 0) + ' Punkte' : '',
+    again: S.gp && !S.gp.done ? 'Naechstes Rennen' : 'Nochmal',
     laps: S.laps,
     count: S.players.length,
     place: k ? k.place : 0,
@@ -193,10 +200,42 @@ function removePlayer(pl) {
   pushAllPhones();
 }
 
+// ---------------------------------------------------------------- Grand Prix
+const CUPS = [
+  { name: 'Himmels-Cup', ids: ['insel', 'kueste', 'gipfel', 'eis'] },
+  { name: 'Abenteuer-Cup', ids: ['lava', 'schlucht', 'weltall', 'pc'] },
+];
+const GP_POINTS = [10, 7, 5, 3];
+function cupOf(idx) {
+  const id = COURSES[idx].id;
+  return CUPS.find((cu) => cu.ids.includes(id)) || CUPS[0];
+}
+function gpStandings() {
+  return [...S.players].sort((a, b) => (b.gpPts || 0) - (a.gpPts || 0) || (a.gpTime || 0) - (b.gpTime || 0));
+}
+function trackLabel() {
+  if (S.mode !== 'gp') return COURSES[S.courseIdx].name;
+  if (S.gp && S.phase !== 'lobby') return S.gp.cup.name + ' · ' + COURSES[S.courseIdx].name + ' (' + (S.gp.race + 1) + '/' + S.gp.cup.ids.length + ')';
+  return cupOf(S.courseIdx).name + ' (4 Strecken)';
+}
+
 function command(c, pl) {
+  if (c === 'mode') {
+    if (S.phase !== 'lobby') return;
+    S.mode = S.mode === 'gp' ? 'race' : 'gp';
+    localStorage.setItem('flight.mode', S.mode);
+    SFX.tick();
+    Lobby.render();
+    pushAllPhones();
+    return;
+  }
   if (c === 'track+' || c === 'track-') {
     if (S.phase !== 'lobby' && S.phase !== 'results') return;
-    S.courseIdx = (S.courseIdx + (c === 'track+' ? 1 : COURSES.length - 1)) % COURSES.length;
+    if (S.mode === 'gp') {
+      // im Grand Prix wird der Cup gewechselt
+      const ci = (CUPS.indexOf(cupOf(S.courseIdx)) + (c === 'track+' ? 1 : CUPS.length - 1)) % CUPS.length;
+      S.courseIdx = COURSES.findIndex((co) => co.id === CUPS[ci].ids[0]);
+    } else S.courseIdx = (S.courseIdx + (c === 'track+' ? 1 : COURSES.length - 1)) % COURSES.length;
     localStorage.setItem('flight.course', S.courseIdx);
     loadCourse();
     if (S.phase === 'results') toLobby();
@@ -222,9 +261,15 @@ const ringGeo = new THREE.TorusGeometry(1, 0.07, 8, 40);
 const discGeo = new THREE.CircleGeometry(1, 40);
 let itemObjs = [];
 let detourGuides = [];
+const windGroups = {};
 function loadCourse() {
   course = COURSES[S.courseIdx];
   world.setEnv(course);
+  if (!windGroups[course.id]) {
+    windGroups[course.id] = buildWinds(course);
+    scene.add(windGroups[course.id]);
+  }
+  for (const [id, g] of Object.entries(windGroups)) g.visible = id === course.id;
   clearEffects();
   for (const r of ringObjs) scene.remove(r.group);
   for (const r of itemObjs) scene.remove(r.group);
@@ -416,6 +461,13 @@ function startRace() {
     Lobby.flash('Erst mitmachen: Handy verbinden, am Gamepad A druecken oder W / Pfeil-hoch.');
     return;
   }
+  if (S.mode === 'gp') {
+    if (S.phase === 'lobby' || !S.gp || S.gp.done) {
+      S.gp = { cup: cupOf(S.courseIdx), race: 0, done: false };
+      for (const p of S.players) p.gpPts = 0;
+    } else S.gp.race++;
+    S.courseIdx = COURSES.findIndex((c) => c.id === S.gp.cup.ids[S.gp.race]);
+  } else S.gp = null;
   loadCourse();
   clearKites();
   const tight = course.env === 'cave' || course.env === 'canyon';
@@ -495,6 +547,7 @@ function clearKites() {
 }
 function toLobby() {
   S.phase = 'lobby';
+  S.gp = null;
   clearKites();
   for (const p of S.players) p.kite = null;
   S.players = S.players.filter((p) => !p.gone);
@@ -646,6 +699,12 @@ function flyKite(k, dt) {
   k.prev.copy(k.pos);
   const f = forwardOf(k, tmpV);
   k.pos.addScaledVector(f, k.speed * dt);
+  const inWind = applyWinds(course, k, dt);
+  if (inWind && inWind !== k.inWind) {
+    say(k, inWind === 'up' ? 'Aufwind!' : 'Windkanal!', 1);
+    buzz(k.pl, 60);
+  }
+  k.inWind = inWind;
 
   // Boden, Wasser, Felsen, Waende, Lava
   const hit = world.collide(k);
@@ -1025,8 +1084,19 @@ function finishRace() {
   S.doneDelay = 0;
   S.endTimer = 0;
   updatePlaces();
-  for (const k of S.kites) k.finished = true;
+  for (const k of S.kites) {
+    if (!k.finished) k.finishTime = S.time;
+    k.finished = true;
+  }
   for (const k of S.kites) k.rank = isFinite(k.best) ? addToBoard(course, k.pl.name, k.best) : -1;
+  if (S.gp) {
+    for (const k of S.kites) {
+      k.gpGain = S.kites.length > 1 ? GP_POINTS[k.place - 1] || 0 : 0;
+      k.pl.gpPts = (k.pl.gpPts || 0) + k.gpGain;
+      k.pl.gpTime = (S.gp.race === 0 ? 0 : k.pl.gpTime || 0) + (S.finishOrder.includes(k) ? k.finishTime : S.time + 30);
+    }
+    S.gp.done = S.gp.race >= S.gp.cup.ids.length - 1;
+  }
   S.phase = 'results';
   Results.show();
   pushAllPhones(true);
@@ -1188,6 +1258,7 @@ function frame(now) {
 
 function render(dt, t) {
   world.update(t);
+  if (course && windGroups[course.id]) windGroups[course.id].userData.update(t);
   renderEffects(t);
   const kites = S.kites;
   // Figuren und Spuren
@@ -1756,7 +1827,15 @@ const Lobby = {
         box.appendChild(b);
       });
     }
-    [...box.children].forEach((b, i) => b.classList.toggle('sel', i === S.courseIdx));
+    const cup = S.mode === 'gp' ? cupOf(S.courseIdx) : null;
+    [...box.children].forEach((b, i) => {
+      const n = cup ? cup.ids.indexOf(COURSES[i].id) : -1;
+      b.classList.toggle('sel', cup ? n >= 0 : i === S.courseIdx);
+      b.dataset.gp = n >= 0 ? n + 1 : '';
+    });
+    document.getElementById('mode').textContent = S.mode === 'gp' ? '🏆 Grand Prix' : '🏁 Einzelrennen';
+    document.getElementById('mode').classList.toggle('on', S.mode === 'gp');
+    document.getElementById('cup-info').textContent = cup ? cup.name + ': ' + cup.ids.map((id) => COURSES.find((c) => c.id === id).name).join(', ') + '. Punkte pro Rennen: 10, 7, 5, 3.' : '';
     renderBoard();
     document.getElementById('laps').textContent = S.laps;
     const inv = document.getElementById('invert');
@@ -1851,6 +1930,7 @@ document.getElementById('mute').onclick = () => {
   SFX.toggleMute();
   Lobby.render();
 };
+document.getElementById('mode').onclick = () => command('mode');
 document.getElementById('invert').onclick = () => {
   S.invert = !S.invert;
   localStorage.setItem('flight.invert', S.invert ? '1' : '0');
@@ -1871,6 +1951,31 @@ const Results = {
       tr.innerHTML = `<td>${k.place}.</td><td class="nm"></td><td>${done ? fmtTime(k.finishTime) : 'nicht im Ziel'}</td><td>${isFinite(k.best) ? fmtTime(k.best) : '-'}${badge}</td>`;
       tr.querySelector('.nm').textContent = k.pl.name;
       tb.appendChild(tr);
+    }
+    const gpBox = document.getElementById('gp-box');
+    const title = this.el.querySelector('h2');
+    const again = document.getElementById('again');
+    if (S.gp) {
+      const st = gpStandings();
+      title.textContent = S.gp.done ? '🏆 ' + st[0].name + ' gewinnt den ' + S.gp.cup.name + '!' : S.gp.cup.name + ' · Rennen ' + (S.gp.race + 1) + ' von ' + S.gp.cup.ids.length;
+      if (S.kites.length === 1) title.textContent = S.gp.cup.name + (S.gp.done ? ' geschafft!' : ' · Rennen ' + (S.gp.race + 1) + ' von ' + S.gp.cup.ids.length);
+      const gb = gpBox.querySelector('tbody');
+      gb.innerHTML = '';
+      st.forEach((pl, i) => {
+        const tr = document.createElement('tr');
+        tr.style.setProperty('--c', COLORS[pl.slot].main);
+        const k = pl.kite;
+        tr.innerHTML = `<td>${i + 1}.</td><td class="nm"></td><td>${S.kites.length > 1 ? (k && k.gpGain ? '+' + k.gpGain : '+0') : ''}</td><td><b>${S.kites.length > 1 ? (pl.gpPts || 0) + ' Punkte' : fmtTime(pl.gpTime || 0)}</b></td>`;
+        tr.querySelector('.nm').textContent = pl.name;
+        gb.appendChild(tr);
+      });
+      gpBox.querySelector('th:last-child').textContent = S.kites.length > 1 ? 'Gesamt' : 'Gesamtzeit';
+      gpBox.hidden = false;
+      again.textContent = S.gp.done ? 'Neuer Grand Prix' : 'Naechstes Rennen';
+    } else {
+      title.textContent = 'Ergebnis';
+      gpBox.hidden = true;
+      again.textContent = 'Nochmal';
     }
     this.el.hidden = false;
   },

@@ -102,6 +102,7 @@
   <div class="panel">
     <div class="you" id="you"></div>
     <input id="name" maxlength="12" autocomplete="off" placeholder="Dein Name">
+    <div class="pick"><button class="sec lead-only" data-cmd="mode">&#8644;</button><div class="val" id="mode"></div><button class="sec lead-only" data-cmd="mode">&#8644;</button></div>
     <div class="pick"><button class="sec lead-only" data-cmd="track-">&#9664;</button><div class="val" id="track"></div><button class="sec lead-only" data-cmd="track+">&#9654;</button></div>
     <div class="pick"><button class="sec lead-only" data-cmd="laps-">-</button><div class="val" id="laps"></div><button class="sec lead-only" data-cmd="laps+">+</button></div>
     <button class="big lead-only" data-cmd="start">Abflug!</button>
@@ -135,7 +136,8 @@
   <div class="panel">
     <div class="muted">Dein Platz</div>
     <div class="place" id="res-place"></div>
-    <div class="row lead-only"><button class="big" data-cmd="start">Nochmal</button><button class="sec" data-cmd="lobby">Zur Lobby</button></div>
+    <div class="muted" id="res-gp"></div>
+    <div class="row lead-only"><button class="big" data-cmd="start" id="res-again">Nochmal</button><button class="sec" data-cmd="lobby">Zur Lobby</button></div>
     <div class="lead-info" id="lead-info2"></div>
   </div>
 </div>
@@ -243,6 +245,7 @@
       $('#you').innerHTML = 'Du bist <b>Spieler ' + (st.slot + 1) + '</b> &middot; ' + st.count + ' von 4 dabei';
       if (document.activeElement !== $('#name')) $('#name').value = st.name || name;
       $('#track').textContent = st.track;
+      $('#mode').textContent = st.mode || 'Einzelrennen';
       const li = document.createElement('span');
       li.className = 'lead-info';
       li.textContent = st.leader ? ' · 👑 Du waehlst die Strecke' : ' · 👑 ' + (st.leaderName || 'Der Laptop') + ' waehlt die Strecke';
@@ -266,6 +269,8 @@
       show('s-results');
       $('#cd').hidden = true;
       $('#res-place').textContent = st.place + '.';
+      $('#res-gp').textContent = st.gp || '';
+      $('#res-again').textContent = st.again || 'Nochmal';
       $('#lead-info2').textContent = st.leader ? '' : 'Warte, bis ' + (st.leaderName || 'der Laptop') + ' weitermacht.';
     }
   }
