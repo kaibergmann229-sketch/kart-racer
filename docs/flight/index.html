@@ -31,6 +31,7 @@
   .slot small { color: #9fb0c2; }
   .wing-icon { width: 38px; height: 18px; flex: none; background: var(--c); clip-path: polygon(0 30%, 50% 0, 100% 30%, 85% 100%, 50% 55%, 15% 100%); }
   .wing-icon.empty { opacity: 0.25; }
+  .wing-icon.painted { width: 54px; height: 22px; }
   #courses { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
   .course b { font-size: 15px !important; } .course small { font-size: 12px; }
   .course { text-align: left; background: rgba(255,255,255,0.04); border: 2px solid var(--line); border-radius: 14px; padding: 10px; color: inherit; font: inherit; cursor: pointer; position: relative; }
@@ -107,6 +108,7 @@
         <button class="btn" id="invert" title="Fuer Gamepad und Tastatur">Hoch = steigen</button>
         <button class="btn" id="fullscreen">Vollbild</button>
         <button class="btn" id="mute">Ton an</button>
+        <button class="btn" id="music">Musik an</button>
         <div class="spacer"></div>
         <button class="btn big" id="start">Abflug!</button>
       </div>

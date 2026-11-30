@@ -17,6 +17,18 @@
   .center { align-items: center; justify-content: center; text-align: center; gap: 14px; padding: 24px; }
   h1 { margin: 0; font-size: 28px; }
   .muted { color: #9fb0c2; font-size: 14px; line-height: 1.45; }
+  .paintwrap { flex: 1; display: flex; gap: 14px; padding: 12px; align-items: center; justify-content: center; min-height: 0; }
+  .pcanvas { position: relative; flex: 1 1 auto; max-width: 70vw; width: 100%; }
+  #p-guide { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; border-radius: 12px; }
+  #p-canvas { display: block; width: 100%; aspect-ratio: 272 / 60; background: #0d141c; border-radius: 12px; touch-action: none; }
+  .ptools { display: flex; flex-direction: column; gap: 10px; width: 210px; flex: none; }
+  .pcolors { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; }
+  .pcolors button { aspect-ratio: 1; border-radius: 50%; border: 3px solid rgba(255,255,255,0.2); }
+  .pcolors button.on { border-color: #fff; transform: scale(1.12); }
+  .psizes { display: flex; gap: 6px; }
+  .psizes .sec { padding: 8px 10px; font-size: 14px; flex: 1; }
+  .psizes .sec.on, .iconbtn.on { background: #ffcf4a; color: #1a1a1a; border-color: #ffcf4a; }
+  @media (orientation: portrait) { .paintwrap { flex-direction: column; } .pcanvas { max-width: 100%; } .ptools { width: 100%; } }
   .notlead .lead-only { display: none !important; }
   .lead-info { color: #ffcf4a; font-size: 14px; font-weight: 600; text-align: center; }
   .spinner { width: 42px; height: 42px; border: 4px solid rgba(255,255,255,0.15); border-top-color: var(--accent); border-radius: 50%; animation: spin 0.9s linear infinite; }
@@ -106,6 +118,7 @@
     <div class="pick"><button class="sec lead-only" data-cmd="track-">&#9664;</button><div class="val" id="track"></div><button class="sec lead-only" data-cmd="track+">&#9654;</button></div>
     <div class="pick"><button class="sec lead-only" data-cmd="laps-">-</button><div class="val" id="laps"></div><button class="sec lead-only" data-cmd="laps+">+</button></div>
     <button class="big lead-only" data-cmd="start">Abflug!</button>
+    <button class="sec" id="paint-btn">🎨 Flieger bemalen</button>
     <div class="muted">Tipp: Handy quer halten und oben "Neigen" einschalten.<br>Kippen wie ein Lenkrad = Kurve. Nach vorne kippen = Sturzflug, zu dir kippen = steigen.</div>
   </div>
 </div>
@@ -139,6 +152,18 @@
     <div class="muted" id="res-gp"></div>
     <div class="row lead-only"><button class="big" data-cmd="start" id="res-again">Nochmal</button><button class="sec" data-cmd="lobby">Zur Lobby</button></div>
     <div class="lead-info" id="lead-info2"></div>
+  </div>
+</div>
+
+<div id="s-paint" class="screen" hidden>
+  <div class="bar"><div class="dot"></div><div class="name">Flieger bemalen</div><div class="grow"></div><button class="iconbtn" id="p-clear">Loeschen</button><button class="iconbtn" id="p-mirror">Spiegeln: an</button><button class="iconbtn on" id="p-done">Fertig</button></div>
+  <div class="paintwrap">
+    <div class="pcanvas"><canvas id="p-canvas" width="272" height="60"></canvas><img id="p-guide" alt=""></div>
+    <div class="ptools">
+      <div class="pcolors" id="p-colors"></div>
+      <div class="psizes"><button class="sec psize" data-size="3">fein</button><button class="sec psize on" data-size="6">mittel</button><button class="sec psize" data-size="11">dick</button></div>
+      <div class="muted">Mit dem Finger auf die Fluegel malen. Von oben gesehen, vorne ist oben.</div>
+    </div>
   </div>
 </div>
 
@@ -180,7 +205,10 @@
 
   const pad = new PartyPad({
     onStatus: (s) => {
-      if (s === 'ready') pad.send({ k: 'hi', name });
+      if (s === 'ready') {
+        pad.send({ k: 'hi', name });
+        Paint.sendSaved();
+      }
       render();
     },
     onMessage: (d) => {
@@ -196,8 +224,165 @@
     },
   });
 
+  // ---------------------------------------------------------- Flieger bemalen
+  const Paint = (() => {
+    const cv = $('#p-canvas');
+    const cx = cv.getContext('2d');
+    const W = cv.width, H = cv.height;
+    // Umriss des rechten Fluegels (x, z), wie in glider.js
+    const OUT = [[0.25, -0.35], [1.6, -0.55], [3.3, -0.15], [2.9, 0.45], [2.3, 0.25], [1.8, 0.75], [1.2, 0.5], [0.7, 0.85], [0.25, 0.45]];
+    const toPx = (x, z) => [((x + 3.4) / 6.8) * W, ((z + 0.6) / 1.5) * H];
+    const COLORS = ['#ffffff', '#1a1a1a', '#ff4d4d', '#ff9f1a', '#ffe14d', '#4cd964', '#2fd5ff', '#4c6dff', '#b45cff', '#ff6ec7'];
+    let color = COLORS[4], size = 6, mirror = true, baseColor = null, drawing = false, last = null, dirty = false;
+    const api = { open: false };
+    function wingPath(g) {
+      g.beginPath();
+      for (const s of [1, -1]) {
+        OUT.forEach(([x, z], i) => {
+          const [px, py] = toPx(x * s, z);
+          if (i) g.lineTo(px, py);
+          else g.moveTo(px, py);
+        });
+        g.closePath();
+      }
+    }
+    function fresh(c) {
+      cx.clearRect(0, 0, W, H);
+      cx.fillStyle = c || '#888';
+      cx.fillRect(0, 0, W, H);
+    }
+    function load() {
+      let url = null;
+      try {
+        url = localStorage.getItem('flight.paint');
+      } catch (e) {}
+      if (!url) return false;
+      const img = new Image();
+      img.onload = () => cx.drawImage(img, 0, 0, W, H);
+      img.src = url;
+      return true;
+    }
+    function pos(e) {
+      const r = cv.getBoundingClientRect();
+      return [((e.clientX - r.left) / r.width) * W, ((e.clientY - r.top) / r.height) * H];
+    }
+    function line(a, b) {
+      for (const m of mirror ? [1, -1] : [1]) {
+        const mx = (x) => (m > 0 ? x : W - x);
+        cx.save();
+        wingPath(cx);
+        cx.clip();
+        cx.strokeStyle = color;
+        cx.lineWidth = size;
+        cx.lineCap = 'round';
+        cx.beginPath();
+        cx.moveTo(mx(a[0]), a[1]);
+        cx.lineTo(mx(b[0]) + 0.01, b[1]);
+        cx.stroke();
+        cx.restore();
+      }
+      dirty = true;
+    }
+    cv.addEventListener('pointerdown', (e) => {
+      drawing = true;
+      cv.setPointerCapture(e.pointerId);
+      last = pos(e);
+      line(last, last);
+    });
+    cv.addEventListener('pointermove', (e) => {
+      if (!drawing) return;
+      const q = pos(e);
+      line(last, q);
+      last = q;
+    });
+    const stop = () => (drawing = false);
+    cv.addEventListener('pointerup', stop);
+    cv.addEventListener('pointercancel', stop);
+    const box = $('#p-colors');
+    for (const c of COLORS) {
+      const b = document.createElement('button');
+      b.style.background = c;
+      b.onclick = () => {
+        color = c;
+        [...box.children].forEach((x) => x.classList.toggle('on', x === b));
+      };
+      if (c === color) b.classList.add('on');
+      box.appendChild(b);
+    }
+    $$('.psize').forEach((b) => {
+      b.onclick = () => {
+        size = Number(b.dataset.size);
+        $$('.psize').forEach((x) => x.classList.toggle('on', x === b));
+      };
+    });
+    $('#p-mirror').onclick = () => {
+      mirror = !mirror;
+      $('#p-mirror').textContent = 'Spiegeln: ' + (mirror ? 'an' : 'aus');
+    };
+    $('#p-clear').onclick = () => {
+      fresh(baseColor);
+      dirty = true;
+    };
+    function save() {
+      const url = cv.toDataURL('image/png');
+      try {
+        localStorage.setItem('flight.paint', url);
+      } catch (e) {}
+      pad.send({ k: 'paint', img: url });
+      dirty = false;
+    }
+    $('#p-done').onclick = () => {
+      if (dirty) save();
+      api.open = false;
+      render();
+    };
+    // Hilfsbild: ausserhalb der Fluegel abdunkeln, Umriss zeigen (wird nicht mitgeschickt)
+    function guide() {
+      const g = document.createElement('canvas');
+      g.width = W * 4;
+      g.height = H * 4;
+      const gx = g.getContext('2d');
+      gx.scale(4, 4);
+      gx.fillStyle = 'rgba(13,20,28,0.88)';
+      gx.fillRect(0, 0, W, H);
+      gx.globalCompositeOperation = 'destination-out';
+      wingPath(gx);
+      gx.fill();
+      gx.globalCompositeOperation = 'source-over';
+      gx.strokeStyle = 'rgba(255,255,255,0.75)';
+      gx.lineWidth = 0.6;
+      wingPath(gx);
+      gx.stroke();
+      $('#p-guide').src = g.toDataURL();
+    }
+    api.base = (c) => {
+      if (baseColor === null) {
+        baseColor = c;
+        if (!load()) fresh(c);
+      }
+    };
+    api.start = () => {
+      guide();
+      api.open = true;
+      render();
+    };
+    api.close = () => {
+      if (api.open && dirty) save();
+      api.open = false;
+    };
+    api.sendSaved = () => {
+      let url = null;
+      try {
+        url = localStorage.getItem('flight.paint');
+      } catch (e) {}
+      if (url) pad.send({ k: 'paint', img: url });
+    };
+    return api;
+  })();
+  $('#paint-btn').onclick = () => Paint.start();
+
   function show(id) {
-    for (const s of ['s-wait', 's-lobby', 'pad', 's-results', 's-spectate']) $('#' + s).hidden = s !== id;
+    for (const s of ['s-wait', 's-lobby', 'pad', 's-results', 's-spectate', 's-paint']) $('#' + s).hidden = s !== id;
   }
 
   function render() {
@@ -240,7 +425,12 @@
       }
       return;
     }
-    if (st.phase === 'lobby') {
+    if (st.phase !== 'lobby' && Paint.open) Paint.close();
+    if (st.phase === 'lobby' && Paint.open) {
+      show('s-paint');
+      Paint.base(st.color);
+      $('#cd').hidden = true;
+    } else if (st.phase === 'lobby') {
       show('s-lobby');
       $('#you').innerHTML = 'Du bist <b>Spieler ' + (st.slot + 1) + '</b> &middot; ' + st.count + ' von 4 dabei';
       if (document.activeElement !== $('#name')) $('#name').value = st.name || name;

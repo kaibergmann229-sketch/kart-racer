@@ -3,6 +3,10 @@ import * as THREE from './three.module.min.js';
 import { buildWorld, COURSES } from './world.js';
 import { makeGlider, animateGlider } from './glider.js';
 import { layoutWinds, applyWinds, buildWinds } from './winds.js';
+import { createMusic } from './music.js';
+const music = createMusic();
+let musicOn = localStorage.getItem('flight.music') !== '0';
+let musicVolKey = '';
 for (const co of COURSES) layoutWinds(co);
 
 const COLORS = [
@@ -110,6 +114,16 @@ function onPhoneMessage(id, d) {
     pushPhone(id, true);
   } else if (d.k === 'in') {
     input.remote(id, d, p.name);
+  } else if (d.k === 'paint') {
+    // eigene Bemalung der Fluegel (kleines PNG)
+    if (typeof d.img !== 'string' || !d.img.startsWith('data:image/png;base64,') || d.img.length > 80000) return;
+    const img = new Image();
+    img.onload = () => {
+      p.paintImg = img;
+      p.paintUrl = d.img;
+      Lobby.render();
+    };
+    img.src = d.img;
   } else if (d.k === 'cmd') {
     // Nur das Chef-Handy (erstes verbundenes) darf Strecke, Runden und Start waehlen
     if (id !== leaderPadId()) return;
@@ -480,7 +494,7 @@ function startRace() {
     const off = [-1, 1, -1, 1][i] * (tight ? 5 : 6) * (i < 2 ? 1 : tight ? 1.5 : 3);
     const start = sp.clone().addScaledVector(right, off);
     start.y += (i % 2) * 2;
-    const mesh = makeGlider(COLORS[pl.slot].main);
+    const mesh = makeGlider(COLORS[pl.slot].main, pl.padId && phones.get(pl.padId) ? phones.get(pl.padId).paintImg : null);
     scene.add(mesh);
     const k = {
       pl,
@@ -1256,7 +1270,18 @@ function frame(now) {
   render(dt, now / 1000);
 }
 
+function updateMusic() {
+  if (!Audio.unlocked || !course) return;
+  music.play(course.env);
+  const key = (S.phase === 'lobby' ? 0.45 : 1) + '|' + (SFX.muted || !musicOn);
+  if (key !== musicVolKey) {
+    musicVolKey = key;
+    music.setVolume(S.phase === 'lobby' ? 0.45 : 1, SFX.muted || !musicOn);
+  }
+}
+
 function render(dt, t) {
+  updateMusic();
   world.update(t);
   if (course && windGroups[course.id]) windGroups[course.id].userData.update(t);
   renderEffects(t);
@@ -1806,6 +1831,12 @@ const Lobby = {
         const lead = pl.padId && pl.padId === leaderPadId();
         div.innerHTML = `<div class="wing-icon"></div><div><b></b><small>${kind}${pl.gone ? ' (getrennt)' : ''}${lead ? ' 👑' : ''}</small></div>`;
         div.querySelector('b').textContent = pl.name;
+        const ph = pl.padId && phones.get(pl.padId);
+        if (ph && ph.paintUrl) {
+          const wi = div.querySelector('.wing-icon');
+          wi.style.background = `url(${ph.paintUrl}) center / 100% 100%`;
+          wi.classList.add('painted');
+        }
       } else div.innerHTML = `<div class="wing-icon empty"></div><div><b>Frei</b><small>Spieler ${i + 1}</small></div>`;
       slots.appendChild(div);
     }
@@ -1841,6 +1872,7 @@ const Lobby = {
     const inv = document.getElementById('invert');
     inv.textContent = S.invert ? 'Hoch = sinken' : 'Hoch = steigen';
     document.getElementById('mute').textContent = SFX.muted ? 'Ton aus' : 'Ton an';
+    document.getElementById('music').textContent = musicOn ? 'Musik an' : 'Musik aus';
   },
 };
 function drawPreview(cv, co) {
@@ -1931,6 +1963,11 @@ document.getElementById('mute').onclick = () => {
   Lobby.render();
 };
 document.getElementById('mode').onclick = () => command('mode');
+document.getElementById('music').onclick = () => {
+  musicOn = !musicOn;
+  localStorage.setItem('flight.music', musicOn ? '1' : '0');
+  Lobby.render();
+};
 document.getElementById('invert').onclick = () => {
   S.invert = !S.invert;
   localStorage.setItem('flight.invert', S.invert ? '1' : '0');

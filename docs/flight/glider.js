@@ -18,12 +18,15 @@ function wingGeometry(side) {
   ];
   const pos = [];
   const col = [];
+  const uv = [];
   const center = [1.3 * s, 0.17, 0.1];
   for (let i = 0; i < pts.length - 1; i++) {
     const a = pts[i], b = pts[i + 1];
     const tri = s > 0 ? [center, a, b] : [center, b, a];
     for (const p of tri) {
       pos.push(...p);
+      // Bemal-Bild: beide Fluegel von oben, vorne = oben im Bild
+      uv.push((p[0] + 3.4) / 6.8, 1 - (p[2] + 0.6) / 1.5);
       const edge = p === center ? 1 : p[2] > 0.3 ? 0.62 : 1;
       col.push(edge, edge, edge);
     }
@@ -31,11 +34,16 @@ function wingGeometry(side) {
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
   g.computeVertexNormals();
   return g;
 }
 
-export function makeGlider(color) {
+// Umriss der Fluegel fuer das Bemal-Bild (x, z in Fluegel-Koordinaten, rechter Fluegel)
+export const WING_OUTLINE = [[0.25, -0.35], [1.6, -0.55], [3.3, -0.15], [2.9, 0.45], [2.3, 0.25], [1.8, 0.75], [1.2, 0.5], [0.7, 0.85], [0.25, 0.45]];
+
+// paint: optional Bild/Canvas mit der Bemalung beider Fluegel
+export function makeGlider(color, paint) {
   const root = new THREE.Group();
   const body = new THREE.Group(); // wird bei Flaggen leicht bewegt
   root.add(body);
@@ -86,6 +94,13 @@ export function makeGlider(color) {
 
   // Fluegel (einzeln drehbar fuer Flattern)
   const wingMat = new THREE.MeshLambertMaterial({ color: main, vertexColors: true, side: THREE.DoubleSide, flatShading: true });
+  if (paint) {
+    const tex = new THREE.Texture(paint);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.needsUpdate = true;
+    wingMat.map = tex;
+    wingMat.color.set('#ffffff');
+  }
   const wings = [];
   for (const side of [-1, 1]) {
     const pivot = new THREE.Group();
