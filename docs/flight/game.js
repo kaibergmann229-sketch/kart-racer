@@ -48,6 +48,7 @@ const S = {
   laps: Number(localStorage.getItem('flight.laps') || 2),
   invert: localStorage.getItem('flight.invert') === '1',
   mode: localStorage.getItem('flight.mode') === 'gp' ? 'gp' : 'race',
+  help: localStorage.getItem('flight.help') !== '0', // Ring-Hilfe fuer Anfaenger
   gp: null,
   players: [],
   kites: [],
@@ -149,6 +150,7 @@ function pushPhone(id, force) {
     name: pl ? pl.name : p.name,
     track: trackLabel(),
     mode: S.mode === 'gp' ? 'Grand Prix' : 'Einzelrennen',
+    help: S.help ? 'Ring-Hilfe: an' : 'Ring-Hilfe: aus',
     gp: S.gp && S.phase === 'results' && pl ? 'Grand Prix: Platz ' + (gpStandings().indexOf(pl) + 1) + ' · ' + (pl.gpPts || 0) + ' Punkte' : '',
     again: S.gp && !S.gp.done ? 'Naechstes Rennen' : 'Nochmal',
     laps: S.laps,
@@ -234,6 +236,16 @@ function trackLabel() {
 }
 
 function command(c, pl) {
+  if (c === 'help') {
+    if (S.phase !== 'lobby') return;
+    S.help = !S.help;
+    localStorage.setItem('flight.help', S.help ? '1' : '0');
+    loadCourse();
+    SFX.tick();
+    Lobby.render();
+    pushAllPhones();
+    return;
+  }
   if (c === 'mode') {
     if (S.phase !== 'lobby') return;
     S.mode = S.mode === 'gp' ? 'race' : 'gp';
@@ -324,7 +336,7 @@ function loadCourse() {
       const t2 = new THREE.Mesh(new THREE.TorusGeometry(1.12, 0.035, 6, 40), new THREE.MeshBasicMaterial({ color: '#ffffff', fog: false }));
       group.add(t2);
     }
-    group.scale.setScalar(r.r);
+    group.scale.setScalar(ringR(r));
     group.position.copy(r.pos);
     group.lookAt(tmpV.copy(r.pos).add(r.dir));
     scene.add(group);
@@ -675,6 +687,7 @@ function flyKite(k, dt) {
   if ((course.env === 'islands' || course.env === 'ice') && k.pos.y > 620) targetPitch = Math.min(targetPitch, -0.2);
   k.pitch += (targetPitch - k.pitch) * Math.min(1, dt * 3);
   if (k.tumbleT <= 0) k.yaw += TURN * Math.sin(k.roll) * dt;
+  if (S.help && S.phase === 'race' && k.tumbleT <= 0 && !k.finished) assistRing(k, dt);
 
   // Zurueck ins Spielfeld lenken
   const bc = course.bounds ? course.bounds.center : null;
@@ -722,6 +735,24 @@ function flyKite(k, dt) {
 
   // Boden, Wasser, Felsen, Waende, Lava
   const hit = world.collide(k);
+  // Lavabaelle und Steinschlag
+  if (course.hazards && k.hitCd <= 0) {
+    for (const hz of course.hazards) {
+      if (!hz.active || k.pos.distanceTo(hz.pos) > hz.r + 2) continue;
+      if (k.shieldT > 0) {
+        k.shieldT = 0;
+        say(k, '🛡️ Schutzblase hat dich gerettet');
+      } else {
+        k.speed *= 0.6;
+        k.tumbleT = 0.6;
+        say(k, hz.msg);
+        SFX.bump();
+        buzz(k.pl, 250);
+      }
+      k.hitCd = 0.8;
+      break;
+    }
+  }
   if (hit === 'ceil') {
     k.pitch = Math.min(k.pitch, -0.05);
     if (k.msgT < 0.2) say(k, 'In der Schlucht bleiben!');
@@ -750,9 +781,27 @@ function flyKite(k, dt) {
   }
 }
 
+function ringR(r) {
+  return r.r * (S.help ? 1.45 : 1);
+}
+// Ring-Hilfe: kurz vor dem Ring sanft in die Mitte lenken
+function assistRing(k, dt) {
+  const r = course.ringList[k.nextRing];
+  const to = tmpV2.copy(r.pos).sub(k.pos);
+  const dist = to.length();
+  if (dist > 90 || dist < 2) return;
+  const f = forwardOf(k, tmpV3);
+  if (to.dot(f) / dist < 0.75) return;
+  const str = 0.5 + 0.8 * (1 - dist / 90);
+  const want = Math.atan2(-to.x, -to.z);
+  k.yaw += Math.atan2(Math.sin(want - k.yaw), Math.cos(want - k.yaw)) * Math.min(1, dt * 2.2 * str);
+  const wantP = Math.atan2(to.y, Math.hypot(to.x, to.z));
+  k.pitch += (wantP - k.pitch) * Math.min(1, dt * 2 * str);
+}
+
 function checkRing(k) {
   const r = course.ringList[k.nextRing];
-  if (!crossed(k, r, r.r + 1.5)) return;
+  if (!crossed(k, r, ringR(r) + 1.5)) return;
   // Ring geschafft
   k.passed++;
   k.lastRing = r;
@@ -1632,7 +1681,12 @@ const Audio = {
     this.filter.frequency.setTargetAtTime(300 + v * 14, t, 0.2);
   },
 };
-['pointerdown', 'keydown'].forEach((e) => addEventListener(e, () => (Audio.unlocked = true)));
+['pointerdown', 'keydown', 'touchend'].forEach((e) =>
+  addEventListener(e, () => {
+    Audio.unlocked = true;
+    music.unlock(); // Browser erlauben Ton nur direkt nach einem Klick
+  })
+);
 
 // ---------------------------------------------------------------- Lobby & Ergebnis
 // ---------------------------------------------------------------- Bestzeiten und Geisterflieger
@@ -1873,6 +1927,8 @@ const Lobby = {
     inv.textContent = S.invert ? 'Hoch = sinken' : 'Hoch = steigen';
     document.getElementById('mute').textContent = SFX.muted ? 'Ton aus' : 'Ton an';
     document.getElementById('music').textContent = musicOn ? 'Musik an' : 'Musik aus';
+    document.getElementById('help').textContent = S.help ? 'Ring-Hilfe: an' : 'Ring-Hilfe: aus';
+    document.getElementById('help').classList.toggle('on', S.help);
   },
 };
 function drawPreview(cv, co) {
@@ -1963,6 +2019,7 @@ document.getElementById('mute').onclick = () => {
   Lobby.render();
 };
 document.getElementById('mode').onclick = () => command('mode');
+document.getElementById('help').onclick = () => command('help');
 document.getElementById('music').onclick = () => {
   musicOn = !musicOn;
   localStorage.setItem('flight.music', musicOn ? '1' : '0');
@@ -2028,4 +2085,4 @@ loadCourse();
 Lobby.render();
 Lobby.updateJoin();
 requestAnimationFrame(frame);
-window.__flight = { S, COURSES, world, startRace, addPlayer, input, step, DT, useItem, effects, leaderPadId, ghostOf, boardOf, onPhoneMessage, finishRace };
+window.__flight = { music, S, COURSES, world, startRace, addPlayer, input, step, DT, useItem, effects, leaderPadId, ghostOf, boardOf, onPhoneMessage, finishRace };

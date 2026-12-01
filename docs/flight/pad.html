@@ -115,6 +115,7 @@
     <div class="you" id="you"></div>
     <input id="name" maxlength="12" autocomplete="off" placeholder="Dein Name">
     <div class="pick"><button class="sec lead-only" data-cmd="mode">&#8644;</button><div class="val" id="mode"></div><button class="sec lead-only" data-cmd="mode">&#8644;</button></div>
+    <button class="sec lead-only" data-cmd="help" id="help-btn">Ring-Hilfe</button>
     <div class="pick"><button class="sec lead-only" data-cmd="track-">&#9664;</button><div class="val" id="track"></div><button class="sec lead-only" data-cmd="track+">&#9654;</button></div>
     <div class="pick"><button class="sec lead-only" data-cmd="laps-">-</button><div class="val" id="laps"></div><button class="sec lead-only" data-cmd="laps+">+</button></div>
     <button class="big lead-only" data-cmd="start">Abflug!</button>
@@ -436,6 +437,7 @@
       if (document.activeElement !== $('#name')) $('#name').value = st.name || name;
       $('#track').textContent = st.track;
       $('#mode').textContent = st.mode || 'Einzelrennen';
+      $('#help-btn').textContent = st.help || 'Ring-Hilfe';
       const li = document.createElement('span');
       li.className = 'lead-info';
       li.textContent = st.leader ? ' · 👑 Du waehlst die Strecke' : ' · 👑 ' + (st.leaderName || 'Der Laptop') + ' waehlt die Strecke';

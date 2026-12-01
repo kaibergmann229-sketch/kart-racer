@@ -48,7 +48,7 @@ function mulberry(seed) {
 const mtof = (m) => 440 * Math.pow(2, (m - 69) / 12);
 
 export function createMusic() {
-  let ctx = null, out = null, fx = null, noiseBuf = null;
+  let ctx = null, out = null, fx = null, noiseBuf = null, analyser = null;
   let style = null, styleName = '', step = 0, nextT = 0, timer = null;
   let vol = 0, muted = false;
 
@@ -60,6 +60,9 @@ export function createMusic() {
     out = ctx.createGain();
     out.gain.value = 0;
     out.connect(ctx.destination);
+    analyser = ctx.createAnalyser();
+    analyser.fftSize = 512;
+    out.connect(analyser);
     // Echo fuer Weltall und Eis
     fx = ctx.createDelay(1);
     fx.delayTime.value = 0.36;
@@ -230,6 +233,19 @@ export function createMusic() {
   }
 
   return {
+    // Muss direkt in einem Klick/Tasten-Ereignis aufgerufen werden, sonst bleibt der Ton gesperrt
+    unlock() {
+      if (!ensure()) return;
+      if (ctx.state !== 'running') ctx.resume();
+      // kurzer stummer Ton schaltet Safari/iOS frei
+      const o = ctx.createOscillator();
+      const g = ctx.createGain();
+      g.gain.value = 0;
+      o.connect(g);
+      g.connect(ctx.destination);
+      o.start();
+      o.stop(ctx.currentTime + 0.05);
+    },
     // Musik fuer eine Welt starten (gleiche Welt laeuft weiter)
     play(name) {
       if (!STYLES[name] || !ensure()) return;
@@ -251,7 +267,19 @@ export function createMusic() {
       vol = v;
       muted = isMuted;
       if (!out) return;
-      out.gain.setTargetAtTime(muted ? 0 : vol * 0.22, ctx.currentTime, 0.3);
+      out.gain.setTargetAtTime(muted ? 0 : vol * 0.55, ctx.currentTime, 0.3);
+    },
+    // Lautstaerke-Messung (fuer Tests)
+    level() {
+      if (!analyser) return -1;
+      const d = new Float32Array(analyser.fftSize);
+      analyser.getFloatTimeDomainData(d);
+      let s = 0;
+      for (const v of d) s += v * v;
+      return Math.sqrt(s / d.length);
+    },
+    get state() {
+      return ctx ? ctx.state : 'none';
     },
     get playing() {
       return styleName;

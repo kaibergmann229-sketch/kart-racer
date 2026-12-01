@@ -67,6 +67,8 @@ Mit Gleitfluegeln durch leuchtende Ringe am Himmel, fuer bis zu 4 Spieler im Spl
 - Aufwinde (helle Saeulen) tragen nach oben, Windkanaele (leuchtende Roehren) schieben nach vorne.
 - Musik: Jede Welt hat ihre eigene Musik (wird im Browser erzeugt). In der Lobby mit "Musik an/aus" schaltbar.
 - Flieger bemalen: Am Handy in der Lobby auf "Flieger bemalen" tippen, mit dem Finger auf die Fluegel malen, "Fertig". Das Bild merkt sich das Handy.
+- Ring-Hilfe (Lobby, am Anfang an): groessere Ringe, und kurz vor einem Ring lenkt das Spiel sanft in die Mitte. Fuer Profis ausschalten.
+- Hindernisse: In der Lavahoehle springen Lavabaelle aus der Lava (vorher leuchtet die Stelle), in der Felsschlucht faellt Steinschlag an den Waenden. Die Schutzblase schuetzt.
 - Bestzeiten: Pro Strecke merkt sich der Laptop die 5 besten Runden (im Browser gespeichert).
 - Geisterflieger: Wer alleine fliegt, fliegt gegen einen durchsichtigen Geist seiner besten Runde. Oben links steht, wie viele Sekunden man vorne oder hinten liegt.
 - Power-Ups: Lila Ringe liegen auf Umwegen (lila Leuchtpunkte) bzw. in Hoehle und Schlucht an riskanten Stellen nah an Lava, Fluss oder Wand. Jeder lila Ring gibt einmal pro Runde ein zufaelliges Power-Up (wer hinten liegt, bekommt eher die starken):

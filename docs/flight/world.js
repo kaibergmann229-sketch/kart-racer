@@ -1,5 +1,6 @@
 // Wolkenflieger: Welt (Inseln, Meer, Himmel, Wolken, Baeume) und Ringstrecken.
 import * as THREE from './three.module.min.js';
+import { buildLife } from './life.js';
 
 // ---------------------------------------------------------------- Rauschen
 function hash(ix, iz) {
@@ -177,6 +178,7 @@ export const COURSES = [
     boost: 10,
     scale: 1,
     items: [{ after: 4, side: 1, low: true }, { after: 13, side: -1, low: true }],
+    plug: 9, // Felsdurchgang zwischen Ring 9 und 10
     pts: [
       [0, 50, 0, 20], [350, 40, -80, 17], [650, 60, 40, 24], [830, 75, 320, 18], [700, 45, 610, 16],
       [400, 35, 710, 22], [150, 60, 560, 17], [-100, 85, 660, 25], [-400, 50, 610, 16],
@@ -351,7 +353,7 @@ function layoutIce(c) {
   const keep = at(0, 47);
   caps.push(mkCap(keep.x, bottom, keep.z, keep.x, top + 55, keep.z, 17, { kind: 'keep' }));
   c.col = { spheres: [], caps, boxes, tunnels };
-  c.deco = { castle: { P, T, N: Nn, top, bottom } };
+  c.deco = { castle: { P, T, N: Nn, top, bottom }, plateau: { x: P.x, z: P.z, r: 125, y: bottom + 3 } };
 }
 
 function layoutPC(c) {
@@ -489,6 +491,20 @@ export function corridorFix(c, p, hint, margin) {
       p.y = CANYON_RIM - 6 - margin;
       hit = hit || 'ceil';
     }
+    // Felsdurchgang: nur durch das Loch
+    for (const pg of c.plugs || []) {
+      if (idx <= pg.i0 || idx >= pg.i1) continue;
+      const w = pg.w - margin, h = pg.h - margin;
+      let dy = p.y - P.y;
+      const e = (lat / w) ** 2 + (dy / h) ** 2;
+      if (e > 1) {
+        const sc = 1 / Math.sqrt(e);
+        lat *= sc;
+        dy *= sc;
+        p.y = P.y + dy;
+        hit = 'wall';
+      }
+    }
   }
   p.x = P.x + tx + lat * N.x;
   p.z = P.z + tz + lat * N.z;
@@ -497,6 +513,10 @@ export function corridorFix(c, p, hint, margin) {
 
 // ---------------------------------------------------------------- Gelaende der Inselwelt
 for (const c of COURSES) {
+  if (c.plug != null) {
+    const seg = c.sP.length / c.rings;
+    c.plugs = [{ i0: Math.floor((c.plug + 0.3) * seg), i1: Math.floor((c.plug + 0.75) * seg), w: 13, h: 11 }];
+  }
   if (c.env === 'space') layoutSpace(c);
   else if (c.env === 'ice') layoutIce(c);
   else if (c.env === 'pc') layoutPC(c);
@@ -525,6 +545,14 @@ function buildHeights(list = ISLANDS, courses = islandCourses) {
           const allowed = p.y - 32 + Math.max(0, Math.sqrt(d2) - 60) * 1.1;
           if (y > allowed) y = allowed;
         }
+      }
+      // Sockel: Gletscherberg unter der Eisburg
+      for (const c of courses) {
+        const pl = c.deco && c.deco.plateau;
+        if (!pl) continue;
+        const d = Math.hypot(x - pl.x, z - pl.z);
+        const top = d < pl.r ? pl.y : pl.y - (d - pl.r) * 0.75 + 6 * fbm(x / 40, z / 40, 2);
+        if (y < top) y = top;
       }
       h[j * n + i] = y;
     }
@@ -1415,6 +1443,7 @@ export function buildWorld(scene) {
   let active = null;
   let props = null;
   const built = {};
+  const life = {};
   function setEnv(c) {
     if (c.env === 'cave' || c.env === 'canyon') {
       if (!built[c.id]) {
@@ -1431,6 +1460,11 @@ export function buildWorld(scene) {
       scene.add(built[c.id].group);
     }
     isl.visible = c.env === 'islands';
+    if (!life[c.id]) {
+      life[c.id] = buildLife(c, { ground: groundFor(c) || (() => -100), LAVA_Y, CANYON_FLOOR, CANYON_RIM, CANYON_SLOPE });
+      scene.add(life[c.id]);
+    }
+    for (const [id, lg] of Object.entries(life)) lg.visible = id === c.id;
     for (const [id, g] of Object.entries(built)) {
       const grp = g.group || g;
       grp.visible = id === c.id;
@@ -1565,6 +1599,7 @@ export function buildWorld(scene) {
   function update(t) {
     for (const fl of floaters) fl.mesh.position.y = fl.y + Math.sin(t * 0.5 + fl.phase) * 1.5;
     if (active && built[active.id] && built[active.id].userData && built[active.id].userData.update) built[active.id].userData.update(t);
+    if (active && life[active.id]) life[active.id].userData.update(t);
   }
 
   return { groundHeight, groundFor, floaters, setEnv, collide, update, corridorFix };
