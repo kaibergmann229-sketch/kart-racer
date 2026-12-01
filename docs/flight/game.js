@@ -221,6 +221,7 @@ const CUPS = [
   { name: 'Himmels-Cup', ids: ['insel', 'kueste', 'gipfel', 'eis'] },
   { name: 'Abenteuer-Cup', ids: ['lava', 'schlucht', 'weltall', 'pc'] },
   { name: 'Welten-Cup', ids: ['dschungel', 'wueste', 'stadt', 'tiefsee'] },
+  { name: 'Fantasie-Cup', ids: ['sturm', 'kueche', 'suess', 'uhrwerk'] },
 ];
 const GP_POINTS = [10, 7, 5, 3];
 function cupOf(idx) {
@@ -728,6 +729,7 @@ function flyKite(k, dt) {
   const f = forwardOf(k, tmpV);
   k.pos.addScaledVector(f, k.speed * dt);
   const inWind = applyWinds(course, k, dt);
+  if (course.forceFn) course.forceFn(k, dt);
   if (inWind && inWind !== k.inWind) {
     say(k, inWind === 'up' ? 'Aufwind!' : 'Windkanal!', 1);
     buzz(k.pl, 60);
@@ -1242,6 +1244,12 @@ function updateCamera(k, dt, aspect) {
     const gh = course.groundFn(k.camPos.x, k.camPos.z) + 2;
     if (k.camPos.y < gh) k.camPos.y = gh;
     if (course.ceilY != null && k.camPos.y > course.ceilY - 3) k.camPos.y = course.ceilY - 3;
+    if (course.box) {
+      const b = course.box;
+      k.camPos.y = Math.min(b.max.y - 3, k.camPos.y);
+      k.camPos.x = Math.max(b.min.x + 3, Math.min(b.max.x - 3, k.camPos.x));
+      k.camPos.z = Math.max(b.min.z + 3, Math.min(b.max.z - 3, k.camPos.z));
+    }
   } else if (course.env === 'space') {
     // freier Raum
   } else {
@@ -1904,7 +1912,8 @@ const Lobby = {
       COURSES.forEach((co, i) => {
         const b = document.createElement('button');
         b.className = 'course';
-        b.innerHTML = `<canvas width="320" height="130"></canvas><b>${co.name}</b><small>${co.sub} · ${co.rings} Ringe</small><span class="diff">${'★'.repeat(co.diff)}</span>`;
+        b.title = co.sub;
+        b.innerHTML = `<canvas width="320" height="92"></canvas><b>${co.name}</b><small>${co.sub} · ${co.rings} Ringe</small><span class="diff">${'★'.repeat(co.diff)}</span>`;
         drawPreview(b.querySelector('canvas'), co);
         b.onclick = () => {
           S.courseIdx = i;
@@ -1939,7 +1948,7 @@ const Lobby = {
 function drawPreview(cv, co) {
   const c = cv.getContext('2d');
   const g = c.createLinearGradient(0, 0, 0, cv.height);
-  const bgc = { islands: ['#4f8fd6', '#2a6aa0'], cave: ['#3a1a10', '#140806'], canyon: ['#d8a070', '#a86038'], space: ['#05050c', '#000000'], ice: ['#a9d2f0', '#5d8fbf'], pc: ['#163a26', '#0b1a12'], jungle: ['#3f8f3a', '#1f5a2a'], desert: ['#f0d090', '#c89a50'], city: ['#1a2050', '#05060f'], ocean: ['#1a6a8a', '#0a2a40'] }[co.env] || ['#445', '#223'];
+  const bgc = { islands: ['#4f8fd6', '#2a6aa0'], cave: ['#3a1a10', '#140806'], canyon: ['#d8a070', '#a86038'], space: ['#05050c', '#000000'], ice: ['#a9d2f0', '#5d8fbf'], pc: ['#163a26', '#0b1a12'], jungle: ['#3f8f3a', '#1f5a2a'], desert: ['#f0d090', '#c89a50'], city: ['#1a2050', '#05060f'], ocean: ['#1a6a8a', '#0a2a40'], storm: ['#4a5060', '#1c2028'], kitchen: ['#f0e0c0', '#b89870'], candy: ['#ffb0dc', '#ff7ab8'], clock: ['#8a6a3a', '#3a2a14'] }[co.env] || ['#445', '#223'];
   g.addColorStop(0, bgc[0]);
   g.addColorStop(1, bgc[1]);
   c.fillStyle = g;

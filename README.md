@@ -66,13 +66,17 @@ Mit Gleitfluegeln durch leuchtende Ringe am Himmel, fuer bis zu 4 Spieler im Spl
   - Pyramiden: quer durch die grosse Stufenpyramide, Sandsturm, Oase mit Palmen
   - Nachtstadt: zwischen leuchtenden Hochhaeusern, ueber und unter Bruecken
   - Unterwasserwelt: durch ein Schiffswrack und Felsboegen, Korallen, Quallen, Wale
+  - Gewittersturm: ueber stuermischem Meer um einen Tornado herum (sein Wind schiebt seitlich), Blitze schlagen ein (vorher leuchtet die Stelle gelb)
+  - Riesen-Kueche: winzig klein durch eine Kueche, durch den Henkel einer Riesentasse, unter dem Tisch durch
+  - Suessigkeitenland: leicht, durch drehende Donut-Tore, an Zuckerstangen, Lutschern und einem Schokoladensee vorbei
+  - Uhrwerk-Turm: in einem Uhrturm hoch und runter, durch drehende Zahnraeder, an schwingenden Pendeln vorbei
 - Strecke und Runden waehlt der Laptop oder das zuerst verbundene Handy (👑). Die anderen Handys sehen nur die Auswahl.
-- Grand Prix: In der Lobby oben rechts von "Einzelrennen" auf "Grand Prix" umschalten. Dann fliegt man 4 Strecken hintereinander (Himmels-Cup oder Abenteuer-Cup) und bekommt pro Rennen Punkte (10, 7, 5, 3).
+- Grand Prix: In der Lobby oben rechts von "Einzelrennen" auf "Grand Prix" umschalten. Dann fliegt man 4 Strecken hintereinander (Himmels-Cup, Abenteuer-Cup, Welten-Cup oder Fantasie-Cup) und bekommt pro Rennen Punkte (10, 7, 5, 3).
 - Aufwinde (helle Saeulen) tragen nach oben, Windkanaele (leuchtende Roehren) schieben nach vorne.
 - Musik: Jede Welt hat ihre eigene Musik (wird im Browser erzeugt). In der Lobby mit "Musik an/aus" schaltbar.
 - Flieger bemalen: Am Handy in der Lobby auf "Flieger bemalen" tippen, mit dem Finger auf die Fluegel malen, "Fertig". Das Bild merkt sich das Handy.
 - Ring-Hilfe (Lobby, am Anfang an): groessere Ringe, und kurz vor einem Ring lenkt das Spiel sanft in die Mitte. Fuer Profis ausschalten.
-- Hindernisse: In der Lavahoehle springen Lavabaelle aus der Lava (vorher leuchtet die Stelle), in der Felsschlucht faellt Steinschlag an den Waenden. Die Schutzblase schuetzt.
+- Hindernisse: In der Lavahoehle springen Lavabaelle aus der Lava (vorher leuchtet die Stelle), in der Felsschlucht faellt Steinschlag an den Waenden, im Gewittersturm schlagen Blitze ein, im Uhrwerk-Turm schwingen Pendel. Die Schutzblase schuetzt.
 - Bestzeiten: Pro Strecke merkt sich der Laptop die 5 besten Runden (im Browser gespeichert).
 - Geisterflieger: Wer alleine fliegt, fliegt gegen einen durchsichtigen Geist seiner besten Runde. Oben links steht, wie viele Sekunden man vorne oder hinten liegt.
 - Power-Ups: Lila Ringe liegen auf Umwegen (lila Leuchtpunkte) bzw. in Hoehle und Schlucht an riskanten Stellen nah an Lava, Fluss oder Wand. Jeder lila Ring gibt einmal pro Runde ein zufaelliges Power-Up (wer hinten liegt, bekommt eher die starken):

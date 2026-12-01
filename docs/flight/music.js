@@ -48,6 +48,26 @@ const STYLES = {
     lead: 'bell', leadOct: 1, bass: 'sine', pad: 'sine', arp: 'bell', density: 0.3, delay: true,
     kick: 'x.........x.....', snare: '................', hat: '....x.......x...', bassPat: 'x.......x.....x.',
   },
+  storm: {
+    bpm: 140, root: 50, scale: [0, 2, 3, 5, 7, 8, 11], chords: [0, 0, 5, 4, 0, 0, 3, 4],
+    lead: 'sawtooth', leadOct: 1, bass: 'sawtooth', pad: 'sawtooth', arp: 'square', density: 0.6, delay: true,
+    kick: 'x..x..x.x..x..x.', snare: '....x.......x..x', hat: 'x.xxx.xxx.xxx.xx', bassPat: 'xxx.xxx.xxx.xx.x', tom: '............xxxx',
+  },
+  kitchen: {
+    bpm: 124, root: 62, scale: [0, 2, 4, 5, 7, 9, 11], chords: [0, 3, 4, 0, 5, 3, 1, 4],
+    lead: 'pluck', leadOct: 1, bass: 'triangle', pad: null, arp: 'bell', density: 0.55,
+    kick: 'x...x...x...x...', snare: '..x...x...x...x.', hat: '.x.x.x.x.x.x.x.x', bassPat: 'x..xx..xx..xx..x', tom: '.......x.......x',
+  },
+  candy: {
+    bpm: 118, root: 64, scale: [0, 2, 4, 7, 9, 12, 14], chords: [0, 5, 3, 4, 0, 5, 3, 4],
+    lead: 'bell', leadOct: 1, bass: 'triangle', pad: 'sine', arp: 'bell', density: 0.6, delay: true,
+    kick: 'x.......x.......', snare: '....x.......x...', hat: 'x.x.x.x.x.x.x.x.', bassPat: 'x...x.x.x...x.x.',
+  },
+  clock: {
+    bpm: 100, root: 57, scale: [0, 2, 3, 5, 7, 8, 10], chords: [0, 5, 3, 4, 0, 5, 6, 4],
+    lead: 'pluck', leadOct: 1, bass: 'triangle', pad: 'sine', arp: 'bell', density: 0.5,
+    kick: 'x.......x.......', snare: '................', hat: 'x...x...x...x...', bassPat: 'x...x...x...x...', tom: '..x...x...x...x.',
+  },
   pc: {
     bpm: 128, root: 57, scale: [0, 2, 3, 5, 7, 8, 10], chords: [0, 0, 5, 5, 3, 3, 4, 4],
     lead: 'square', leadOct: 1, bass: 'sawtooth', pad: null, arp: 'square', density: 0.6,
