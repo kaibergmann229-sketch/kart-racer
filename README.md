@@ -62,6 +62,10 @@ Mit Gleitfluegeln durch leuchtende Ringe am Himmel, fuer bis zu 4 Spieler im Spl
   - Weltall: schwarzer Himmel, um Planeten herum, durch einen Planetenring und ein Asteroidenfeld (ca. 85 s)
   - Gletscher: um einen Eisberg herum, durch zwei Eistunnel und das Tor einer Eisburg (ca. 70 s)
   - Im Computer: winzig klein ueber das Motherboard, unter der Grafikkarte durch, zwischen dem Arbeitsspeicher (ca. 80 s)
+  - Dschungel-Tempel: durch Tempeltore, zwischen Riesenbaeumen, an Wasserfaellen vorbei
+  - Pyramiden: quer durch die grosse Stufenpyramide, Sandsturm, Oase mit Palmen
+  - Nachtstadt: zwischen leuchtenden Hochhaeusern, ueber und unter Bruecken
+  - Unterwasserwelt: durch ein Schiffswrack und Felsboegen, Korallen, Quallen, Wale
 - Strecke und Runden waehlt der Laptop oder das zuerst verbundene Handy (👑). Die anderen Handys sehen nur die Auswahl.
 - Grand Prix: In der Lobby oben rechts von "Einzelrennen" auf "Grand Prix" umschalten. Dann fliegt man 4 Strecken hintereinander (Himmels-Cup oder Abenteuer-Cup) und bekommt pro Rennen Punkte (10, 7, 5, 3).
 - Aufwinde (helle Saeulen) tragen nach oben, Windkanaele (leuchtende Roehren) schieben nach vorne.

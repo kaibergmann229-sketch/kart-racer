@@ -46,7 +46,7 @@ function birdMesh(color, size) {
   g.userData.wings = wings;
   return g;
 }
-function flock(group, updaters, { cx, cy, cz, radius, n, color, size, speed, flap = 9, seed = 1, wobble = 6 }) {
+export function flock(group, updaters, { cx, cy, cz, radius, n, color, size, speed, flap = 9, seed = 1, wobble = 6 }) {
   const r = rng(seed);
   const birds = [];
   for (let i = 0; i < n; i++) {

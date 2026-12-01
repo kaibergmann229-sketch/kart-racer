@@ -1,6 +1,7 @@
 // Wolkenflieger: Welt (Inseln, Meer, Himmel, Wolken, Baeume) und Ringstrecken.
 import * as THREE from './three.module.min.js';
 import { buildLife } from './life.js';
+import { THEMES } from './themes.js';
 
 // ---------------------------------------------------------------- Rauschen
 function hash(ix, iz) {
@@ -232,6 +233,66 @@ export const COURSES = [
     pts: [
       [650, 90, 250], [100, 80, 250], [-450, 90, 250], [-700, 200, 50], [-650, 330, -350], [-300, 380, -250],
       [-250, 330, -560], [-60, 230, -690], [35, 150, -560], [35, 115, -420], [35, 110, -250], [35, 110, -110], [110, 125, 50], [400, 160, 20], [780, 200, 0],
+    ],
+  },
+  {
+    id: 'dschungel',
+    name: 'Dschungel-Tempel',
+    sub: 'Riesenbaeume, Tempeltore, Wasserfaelle',
+    env: 'jungle',
+    diff: 2,
+    rings: 22,
+    boost: 10,
+    scale: 1,
+    items: [{ after: 4, side: 1, off: 70, up: 20 }, { after: 16, side: -1, off: 70, up: 25 }],
+    pts: [
+      [-650, 70, -150], [-420, 60, -480], [-60, 85, -600], [320, 100, -470], [620, 75, -180],
+      [660, 65, 200], [420, 80, 500], [40, 95, 620], [-330, 75, 520], [-620, 90, 250],
+    ],
+  },
+  {
+    id: 'wueste',
+    name: 'Pyramiden',
+    sub: 'Quer durch die grosse Pyramide, Sandsturm, Oase',
+    env: 'desert',
+    diff: 2,
+    rings: 22,
+    boost: 10,
+    scale: 1,
+    items: [{ after: 7, side: 1, off: 80, up: 30 }, { after: 15, side: -1, off: 80, up: 25 }],
+    pts: [
+      [-520, 40, 0], [-260, 40, 0], [0, 40, 0], [260, 40, 0], [520, 40, 0],
+      [800, 70, -250], [650, 110, -650], [150, 90, -850], [-450, 70, -750], [-850, 60, -400],
+    ],
+  },
+  {
+    id: 'stadt',
+    name: 'Nachtstadt',
+    sub: 'Zwischen leuchtenden Hochhaeusern und Bruecken',
+    env: 'city',
+    diff: 3,
+    rings: 22,
+    boost: 10,
+    scale: 1,
+    items: [{ after: 5, side: 1, off: 50, up: 30 }, { after: 14, side: -1, off: 50, up: 30 }],
+    pts: [
+      [-700, 80, -100], [-450, 60, -450], [-100, 120, -560], [200, 90, -350], [300, 60, 0],
+      [600, 100, 200], [500, 140, 550], [100, 90, 650], [-200, 60, 380], [-450, 110, 250],
+    ],
+  },
+  {
+    id: 'tiefsee',
+    name: 'Unterwasserwelt',
+    sub: 'Korallen, Schiffswrack, Wale',
+    env: 'ocean',
+    diff: 2,
+    rings: 22,
+    boost: 10,
+    scale: 1,
+    items: [{ after: 6, side: 1, off: 60, up: 20 }, { after: 15, side: -1, off: 60, up: -20 }],
+    pts: [
+      [0, 60, -460], [0, 60, -230], [0, 60, 0], [0, 60, 230], [0, 60, 460],
+      [300, 110, 750], [750, 150, 600], [900, 90, 100], [750, 70, -500], [300, 100, -800],
     ],
   },
 ];
@@ -517,7 +578,8 @@ for (const c of COURSES) {
     const seg = c.sP.length / c.rings;
     c.plugs = [{ i0: Math.floor((c.plug + 0.3) * seg), i1: Math.floor((c.plug + 0.75) * seg), w: 13, h: 11 }];
   }
-  if (c.env === 'space') layoutSpace(c);
+  if (THEMES[c.env]) THEMES[c.env].layout(c);
+  else if (c.env === 'space') layoutSpace(c);
   else if (c.env === 'ice') layoutIce(c);
   else if (c.env === 'pc') layoutPC(c);
 }
@@ -643,7 +705,7 @@ function terrainMesh(heights, colorFn) {
   return new THREE.Mesh(flat, new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }));
 }
 
-const OPEN_ENVS = ['islands', 'ice', 'space', 'pc'];
+const OPEN_ENVS = ['islands', 'ice', 'space', 'pc', ...Object.keys(THEMES)];
 
 export function buildWorld(scene) {
   const heights = buildHeights();
@@ -651,6 +713,7 @@ export function buildWorld(scene) {
   const iceHeights = buildHeights(ICE_ISLANDS, COURSES.filter((c) => c.env === 'ice'));
   const iceGround = makeGround(iceHeights);
   function groundFor(c) {
+    if (c.groundFn) return c.groundFn;
     return c.env === 'islands' ? groundHeight : c.env === 'ice' ? iceGround : null;
   }
   const rand = rng(12345);
@@ -1451,6 +1514,10 @@ export function buildWorld(scene) {
         scene.add(built[c.id]);
       }
     }
+    if (THEMES[c.env] && !built[c.id]) {
+      built[c.id] = THEMES[c.env].build(c);
+      scene.add(built[c.id]);
+    }
     if ((c.env === 'space' || c.env === 'ice' || c.env === 'pc') && !built[c.id]) {
       built[c.id] = c.env === 'space' ? buildSpace(c) : c.env === 'ice' ? buildIce(c) : buildPC(c);
       scene.add(built[c.id]);
@@ -1483,6 +1550,15 @@ export function buildWorld(scene) {
       sky.material.uniforms.zen.value.set('#4a8ad8');
       sky.material.uniforms.hor.value.set('#f3d7b0');
       scene.background = null;
+    } else if (THEMES[c.env]) {
+      const lk = THEMES[c.env].look;
+      scene.fog = new THREE.Fog(lk.fog[0], lk.fog[1], lk.fog[2]);
+      sky.visible = !!lk.zen;
+      if (lk.zen) {
+        sky.material.uniforms.zen.value.set(lk.zen);
+        sky.material.uniforms.hor.value.set(lk.hor);
+        scene.background = null;
+      } else scene.background = new THREE.Color(lk.bg);
     } else if (c.env === 'space') {
       scene.fog = null;
       sky.visible = false;
@@ -1507,7 +1583,7 @@ export function buildWorld(scene) {
   // Kollision mit der Umgebung. Gibt 'ground' | 'water' | 'rock' | 'wall' | 'lava' | 'ceil' | null zurueck
   function collide(k) {
     const c = active;
-    if (c.env === 'space' || c.env === 'ice' || c.env === 'pc') return collideOpen(c, k);
+    if (c.env === 'space' || c.env === 'ice' || c.env === 'pc' || THEMES[c.env]) return collideOpen(c, k);
     if (c.env !== 'islands') {
       const r = corridorFix(c, k.pos, k.pathIdx, 0);
       k.pathIdx = r.idx;
@@ -1561,7 +1637,26 @@ export function buildWorld(scene) {
         k.pos.y = floor;
         hit = ground < 0 ? 'water' : 'ground';
       }
-    } else if (c.env === 'pc') {
+    } else if (c.groundFn) {
+      const ground = c.groundFn(k.pos.x, k.pos.z);
+      if (k.pos.y < ground + 1.3) {
+        k.pos.y = ground + 1.3;
+        hit = c.groundWater && ground <= (c.waterY || 0) + 0.01 ? 'water' : 'ground';
+      }
+    }
+    if (c.ceilY != null && k.pos.y > c.ceilY - 2) {
+      k.pos.y = c.ceilY - 2;
+      k.pitch = Math.min(k.pitch, -0.05);
+      hit = hit || 'ceil';
+    }
+    if (c.box && c.env !== 'pc') {
+      for (const ax of ['x', 'y', 'z']) {
+        const lo = c.box.min[ax] + 2, hi = c.box.max[ax] - 2;
+        if (k.pos[ax] < lo) { k.pos[ax] = lo; hit = hit || 'wall'; }
+        if (k.pos[ax] > hi) { k.pos[ax] = hi; hit = hit || 'wall'; }
+      }
+    }
+    if (c.env === 'pc') {
       const b = c.box;
       if (k.pos.y < 1.3) {
         k.pos.y = 1.3;

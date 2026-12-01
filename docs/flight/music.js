@@ -28,6 +28,26 @@ const STYLES = {
     lead: 'bell', leadOct: 1, bass: 'sine', pad: 'sine', arp: 'bell', density: 0.45, delay: true,
     kick: 'x.......x.......', snare: '....x.......x...', hat: '..x...x...x...x.', bassPat: 'x.....x.x.......',
   },
+  jungle: {
+    bpm: 108, root: 55, scale: [0, 2, 4, 7, 9, 12, 14], chords: [0, 3, 4, 0, 0, 3, 1, 4],
+    lead: 'pluck', leadOct: 1, bass: 'triangle', pad: null, arp: 'bell', density: 0.5,
+    kick: 'x..x..x...x..x..', snare: '....x.......x...', hat: 'x.x.x.x.x.x.x.x.', bassPat: 'x..x..x.x..x....', tom: '..x....x..x..x.x',
+  },
+  desert: {
+    bpm: 98, root: 52, scale: [0, 1, 4, 5, 7, 8, 10], chords: [0, 0, 1, 0, 0, 5, 1, 0],
+    lead: 'sawtooth', leadOct: 1, bass: 'triangle', pad: 'sine', arp: 'pluck', density: 0.45,
+    kick: 'x.....x.x.......', snare: '....x.......x...', hat: '..x...x...x...x.', bassPat: 'x.....x.x.....x.', tom: '.........x.x....',
+  },
+  city: {
+    bpm: 112, root: 50, scale: [0, 2, 3, 5, 7, 8, 10], chords: [0, 5, 2, 6, 0, 5, 3, 4],
+    lead: 'square', leadOct: 1, bass: 'sawtooth', pad: 'sawtooth', arp: 'square', density: 0.5, delay: true,
+    kick: 'x...x...x...x...', snare: '....x.......x...', hat: 'x.x.x.x.x.x.x.x.', bassPat: 'x.x.x.x.x.x.x.x.',
+  },
+  ocean: {
+    bpm: 76, root: 58, scale: [0, 2, 4, 7, 9, 11, 14], chords: [0, 5, 3, 4, 0, 5, 1, 4],
+    lead: 'bell', leadOct: 1, bass: 'sine', pad: 'sine', arp: 'bell', density: 0.3, delay: true,
+    kick: 'x.........x.....', snare: '................', hat: '....x.......x...', bassPat: 'x.......x.....x.',
+  },
   pc: {
     bpm: 128, root: 57, scale: [0, 2, 3, 5, 7, 8, 10], chords: [0, 0, 5, 5, 3, 3, 4, 4],
     lead: 'square', leadOct: 1, bass: 'sawtooth', pad: null, arp: 'square', density: 0.6,

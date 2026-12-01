@@ -13,6 +13,7 @@ export function layoutWinds(c) {
   for (let j = 1; j < c.rings - 1; j++) {
     if (busy.has(j)) continue;
     if (c.plug === j || c.castle === j) continue;
+    if ((c.busyRings || []).includes(j)) continue;
     const a = Math.floor(j * seg), b = Math.floor((j + 1) * seg);
     let turn = 0;
     for (let i = a; i < b - 1; i++) turn += Math.acos(Math.min(1, c.sT[i].dot(c.sT[i + 1])));
@@ -32,6 +33,7 @@ export function layoutWinds(c) {
     for (let j = 1; j < c.rings; j++) {
       if (j === best || j - 1 === best) continue;
       if (c.castle != null && Math.abs(j - c.castle) <= 2) continue;
+      if ((c.busyRings || []).some((b) => Math.abs(j - b) <= 1)) continue;
       if (c.plug != null && Math.abs(j - c.plug) <= 1) continue;
       const dy = c.ringList[j].pos.y - c.ringList[j - 1].pos.y;
       climbs.push({ j, dy });

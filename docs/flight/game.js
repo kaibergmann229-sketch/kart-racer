@@ -220,6 +220,7 @@ function removePlayer(pl) {
 const CUPS = [
   { name: 'Himmels-Cup', ids: ['insel', 'kueste', 'gipfel', 'eis'] },
   { name: 'Abenteuer-Cup', ids: ['lava', 'schlucht', 'weltall', 'pc'] },
+  { name: 'Welten-Cup', ids: ['dschungel', 'wueste', 'stadt', 'tiefsee'] },
 ];
 const GP_POINTS = [10, 7, 5, 3];
 function cupOf(idx) {
@@ -1237,6 +1238,10 @@ function updateCamera(k, dt, aspect) {
     k.camPos.y = Math.max(2, Math.min(b.max.y - 3, k.camPos.y));
     k.camPos.x = Math.max(b.min.x + 3, Math.min(b.max.x - 3, k.camPos.x));
     k.camPos.z = Math.max(b.min.z + 3, Math.min(b.max.z - 3, k.camPos.z));
+  } else if (course.groundFn) {
+    const gh = course.groundFn(k.camPos.x, k.camPos.z) + 2;
+    if (k.camPos.y < gh) k.camPos.y = gh;
+    if (course.ceilY != null && k.camPos.y > course.ceilY - 3) k.camPos.y = course.ceilY - 3;
   } else if (course.env === 'space') {
     // freier Raum
   } else {
@@ -1284,7 +1289,7 @@ function placeWind(cam, speed) {
 // Lobby-Kamera: langsamer Rundflug ueber die Strecke
 const lobbyCam = new THREE.PerspectiveCamera(60, 1, 1, 9000);
 function updateLobbyCam(t) {
-  if (course.env !== 'islands' && course.env !== 'ice' && course.env !== 'space') {
+  if (course.env === 'pc' || course.env === 'cave' || course.env === 'canyon' || course.groundFn) {
     // in Hoehle, Schlucht und PC: langsam durch die Strecke fliegen
     const u = (t * 0.008) % 1;
     const p = course.curve.getPointAt(u);
@@ -1934,7 +1939,7 @@ const Lobby = {
 function drawPreview(cv, co) {
   const c = cv.getContext('2d');
   const g = c.createLinearGradient(0, 0, 0, cv.height);
-  const bgc = { islands: ['#4f8fd6', '#2a6aa0'], cave: ['#3a1a10', '#140806'], canyon: ['#d8a070', '#a86038'], space: ['#05050c', '#000000'], ice: ['#a9d2f0', '#5d8fbf'], pc: ['#163a26', '#0b1a12'] }[co.env];
+  const bgc = { islands: ['#4f8fd6', '#2a6aa0'], cave: ['#3a1a10', '#140806'], canyon: ['#d8a070', '#a86038'], space: ['#05050c', '#000000'], ice: ['#a9d2f0', '#5d8fbf'], pc: ['#163a26', '#0b1a12'], jungle: ['#3f8f3a', '#1f5a2a'], desert: ['#f0d090', '#c89a50'], city: ['#1a2050', '#05060f'], ocean: ['#1a6a8a', '#0a2a40'] }[co.env] || ['#445', '#223'];
   g.addColorStop(0, bgc[0]);
   g.addColorStop(1, bgc[1]);
   c.fillStyle = g;
