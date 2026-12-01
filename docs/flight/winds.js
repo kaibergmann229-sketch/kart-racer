@@ -1,4 +1,4 @@
-// Wolkenflieger: Aufwinde (Saeulen, die nach oben tragen) und Windkanaele (Roehren, die nach vorne schieben).
+// Wolkenflieger: Aufwinde (nur im Computer, ueber Lueftern) und Schubzonen (Windlinien, die nach vorne schieben).
 import * as THREE from './three.module.min.js';
 import { nearestIdx } from './world.js';
 
@@ -27,8 +27,8 @@ export function layoutWinds(c) {
     const i0 = Math.floor((best + 0.18) * seg), i1 = Math.floor((best + 0.85) * seg);
     winds.push({ type: 'tunnel', i0, i1, r: 9 });
   }
-  // Aufwinde: vor den steilsten Anstiegen (nicht in der Hoehle)
-  if (c.env !== 'cave') {
+  // Aufwinde: nur im Computer (dort kommen sie aus Gehaeuseluftern)
+  if (c.env === 'pc') {
     const climbs = [];
     for (let j = 1; j < c.rings; j++) {
       if (j === best || j - 1 === best) continue;
@@ -117,19 +117,6 @@ export function buildWinds(c, ground) {
   const upd = [];
   const metal = new THREE.MeshLambertMaterial({ color: c.env === 'pc' ? '#2a2f36' : '#6a7078', flatShading: true });
   const dark = new THREE.MeshLambertMaterial({ color: '#3a3e44', flatShading: true });
-  const glow = new THREE.MeshBasicMaterial({ color: '#bff3ff', fog: false });
-  // Mast vom Boden bis zum Punkt (x, y, z)
-  const post = (x, y, z, r = 1.2) => {
-    if (!ground) return;
-    const gy = ground(x, z);
-    if (!(gy < y - 2) || y - gy > 600) return;
-    const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r * 1.4, y - gy + 2, 8), metal);
-    m.position.set(x, (y + gy) / 2 - 1, z);
-    g.add(m);
-    const foot = new THREE.Mesh(new THREE.CylinderGeometry(r * 3, r * 3.6, 1.5, 10), dark);
-    foot.position.set(x, gy + 0.5, z);
-    g.add(foot);
-  };
   for (const w of c.winds || []) {
     if (w.type === 'tunnel') {
       const N = c.sP.length;
@@ -137,41 +124,12 @@ export function buildWinds(c, ground) {
       for (let i = w.i0; i <= w.i1; i += 2) pts.push(c.sP[i % N].clone());
       const curve = new THREE.CatmullRomCurve3(pts);
       const len = curve.getLength();
-      // Windmaschinen am Anfang und Ende: ein Rahmen mit Turbine, auf einem Mast
-      for (const u of [0, 1]) {
-        const P = curve.getPointAt(u), T = curve.getTangentAt(u);
-        const fr = new THREE.Group();
-        fr.position.copy(P);
-        fr.lookAt(P.clone().add(T));
-        const rim = new THREE.Mesh(new THREE.TorusGeometry(w.r + 1.6, 1.6, 8, 32), metal);
-        fr.add(rim);
-        const shroud = new THREE.Mesh(new THREE.CylinderGeometry(w.r + 2.6, w.r + 2.6, 5, 32, 1, true).rotateX(Math.PI / 2), metal);
-        shroud.material = metal.clone();
-        shroud.material.side = THREE.DoubleSide;
-        fr.add(shroud);
-        const light = new THREE.Mesh(new THREE.TorusGeometry(w.r + 0.2, 0.35, 6, 32), glow);
-        fr.add(light);
-        // kleine Turbinenblaetter nur am Rand (die Mitte bleibt frei)
-        const blades = new THREE.Group();
-        for (let k = 0; k < 12; k++) {
-          const b = new THREE.Mesh(new THREE.BoxGeometry(0.8, 2.2, 0.3), dark);
-          const a = (k / 12) * Math.PI * 2;
-          b.position.set(Math.cos(a) * (w.r + 0.8), Math.sin(a) * (w.r + 0.8), 0);
-          b.rotation.z = a;
-          b.rotation.y = 0.6;
-          blades.add(b);
-        }
-        fr.add(blades);
-        g.add(fr);
-        upd.push((t) => (blades.rotation.z = t * 6));
-        post(P.x, P.y - w.r - 2.6, P.z, 1.4);
-      }
       // Windlinien: duenne leuchtende Faeden, die mit dem Wind laufen
       const m = windMat('#9fe8ff', true);
       m.uniforms.uLen.value = len / 22;
       mats.push(m);
-      for (let k = 0; k < 9; k++) {
-        const a0 = (k / 9) * Math.PI * 2, rr = w.r * (0.45 + (k % 3) * 0.2), twist = 1.2 + (k % 2);
+      for (let k = 0; k < 12; k++) {
+        const a0 = (k / 12) * Math.PI * 2, rr = w.r * (0.45 + (k % 3) * 0.2), twist = 1.2 + (k % 2);
         const lp = [];
         for (let q = 0; q <= 40; q++) {
           const u = q / 40;
@@ -182,7 +140,7 @@ export function buildWinds(c, ground) {
           lp.push(P.clone().addScaledVector(side, Math.cos(a) * rr).addScaledVector(up, Math.sin(a) * rr));
         }
         const lc = new THREE.CatmullRomCurve3(lp);
-        g.add(new THREE.Mesh(new THREE.TubeGeometry(lc, 60, 0.18, 4, false), m));
+        g.add(new THREE.Mesh(new THREE.TubeGeometry(lc, 60, 0.32, 4, false), m));
       }
       // fliegende Blaetter / Funken im Windstrom
       const n = 120, pos = new Float32Array(n * 3), seed = [];
@@ -224,22 +182,23 @@ export function buildWinds(c, ground) {
       g.add(inner);
       if (base === gy) {
         w.y0 = Math.min(w.y0, gy);
-        // Duese: Steinkranz mit gluehendem Gitter und drehendem Ventilator
-        const ringM = new THREE.Mesh(new THREE.TorusGeometry(w.r * 0.85, 2.2, 6, 24).rotateX(Math.PI / 2), c.env === 'pc' ? metal : dark);
-        ringM.position.set(w.x, gy + 1, w.z);
-        g.add(ringM);
-        const hot = new THREE.Mesh(new THREE.CircleGeometry(w.r * 0.8, 24).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#ffb84a' }));
-        hot.position.set(w.x, gy + 0.6, w.z);
-        g.add(hot);
+        // Gehaeuseluefter: quadratischer Rahmen mit drehenden Blaettern
+        const fr = w.r * 0.95;
+        for (const [dx, dz, lx, lz] of [[0, -fr, fr * 2, 3], [0, fr, fr * 2, 3], [-fr, 0, 3, fr * 2], [fr, 0, 3, fr * 2]]) {
+          const bar = new THREE.Mesh(new THREE.BoxGeometry(lx, 4, lz), metal);
+          bar.position.set(w.x + dx, gy + 2, w.z + dz);
+          g.add(bar);
+        }
+        const hub = new THREE.Mesh(new THREE.CylinderGeometry(w.r * 0.22, w.r * 0.22, 3, 12), dark);
+        hub.position.set(w.x, gy + 2.5, w.z);
+        g.add(hub);
         const fan = new THREE.Group();
-        fan.position.set(w.x, gy + 1.6, w.z);
-        for (let k = 0; k < 5; k++) {
-          const b = new THREE.Mesh(new THREE.BoxGeometry(w.r * 0.75, 0.5, 3.2).translate(w.r * 0.38, 0, 0), dark);
-          b.rotation.y = (k / 5) * Math.PI * 2;
-          b.rotation.x = 0.4;
+        fan.position.set(w.x, gy + 2, w.z);
+        for (let k = 0; k < 7; k++) {
           const holder = new THREE.Group();
-          holder.rotation.y = (k / 5) * Math.PI * 2;
-          b.rotation.y = 0;
+          holder.rotation.y = (k / 7) * Math.PI * 2;
+          const b = new THREE.Mesh(new THREE.BoxGeometry(w.r * 0.7, 0.5, w.r * 0.32).translate(w.r * 0.45, 0, 0), dark);
+          b.rotation.x = 0.35;
           holder.add(b);
           fan.add(holder);
         }

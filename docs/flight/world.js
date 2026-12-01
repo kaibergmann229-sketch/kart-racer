@@ -624,19 +624,39 @@ export function corridorFix(c, p, hint, margin) {
       p.y = CANYON_RIM - 6 - margin;
       hit = hit || 'ceil';
     }
-    // Felsdurchgang: nur durch das Loch
+    // Felsvorsprung mit Felsbogen: der Ring haengt in der Mitte des Bogens
     for (const pg of c.plugs || []) {
-      if (idx <= pg.i0 || idx >= pg.i1) continue;
-      const w = pg.w - margin, h = pg.h - margin;
+      if (idx < pg.i0 - 8 || idx > pg.i1 + 8) continue;
+      const m = margin + 1;
       let dy = p.y - P.y;
-      const e = (lat / w) ** 2 + (dy / h) ** 2;
-      if (e > 1) {
-        const sc = 1 / Math.sqrt(e);
-        lat *= sc;
-        dy *= sc;
-        p.y = P.y + dy;
-        hit = 'wall';
+      const inArch = idx >= pg.i0 && idx <= pg.i1;
+      // Bogen (nur in seiner Tiefe): fest zwischen aussen-Rechteck und Loch
+      if (inArch && Math.abs(lat) < pg.ow + m && dy > -pg.h - 4 - m && dy < pg.top + m) {
+        const e = (lat / (pg.w - m)) ** 2 + (dy / (pg.h - m)) ** 2;
+        if (e > 1) {
+          const sc = 1 / Math.sqrt(e);
+          const opts = [
+            [Math.hypot(lat - lat * sc, dy - dy * sc), lat * sc, dy * sc],
+            [Math.abs(pg.ow + m - Math.abs(lat)), Math.sign(lat || 1) * (pg.ow + m), dy],
+            [Math.abs(pg.top + m - dy), lat, pg.top + m],
+          ];
+          opts.sort((u, v) => u[0] - v[0]);
+          lat = opts[0][1];
+          dy = opts[0][2];
+          hit = 'wall';
+        }
       }
+      // Vorsprung: Platte von der Wand (Seite pg.side) bis unter den Bogen
+      const sl = lat * pg.side;
+      const yTop = -pg.h - 2, yBot = yTop - pg.thick;
+      if (idx >= pg.i0 - 3 && idx <= pg.i1 + 3 && sl > -pg.ow - 4 - m && dy < yTop + m && dy > yBot - m) {
+        const up = yTop + m - dy, down = dy - (yBot - m), side = sl - (-pg.ow - 4 - m);
+        if (up <= down && up <= side) dy = yTop + m;
+        else if (down <= side) dy = yBot - m;
+        else lat = (-pg.ow - 4 - m) * pg.side;
+        hit = hit || 'wall';
+      }
+      p.y = P.y + dy;
     }
   }
   p.x = P.x + tx + lat * N.x;
@@ -648,7 +668,9 @@ export function corridorFix(c, p, hint, margin) {
 for (const c of COURSES) {
   if (c.plug != null) {
     const seg = c.sP.length / c.rings;
-    c.plugs = [{ i0: Math.floor((c.plug + 0.3) * seg), i1: Math.floor((c.plug + 0.75) * seg), w: 13, h: 11 }];
+    // Felsbogen auf einem Vorsprung, genau beim Ring plug + 1
+    const ic = Math.round((c.plug + 1) * seg);
+    c.plugs = [{ i0: ic - 2, i1: ic + 2, ic, w: 17, h: 15, ow: 32, top: 32, thick: 9, side: 1 }];
   }
   if (THEMES[c.env]) THEMES[c.env].layout(c);
   else if (c.env === 'space') layoutSpace(c);

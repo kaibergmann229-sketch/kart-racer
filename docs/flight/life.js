@@ -419,73 +419,67 @@ function buildCanyonLife(c, h, g, upd) {
   const seg = c.sP.length / c.rings;
   const avoid = (i) => (c.plugs || []).some((pg) => i > pg.i0 - 20 && i < pg.i1 + 20);
 
-  // Felsdurchgang: Felswand quer durch die Schlucht mit einem Loch
-  const rockMat = lam('#9a5534', { side: THREE.DoubleSide });
-  const innerMat = lam('#6e3a22', { side: THREE.DoubleSide });
+  // Felsvorsprung an der Wand mit einem Felsbogen darauf; der Ring haengt in der Mitte des Bogens
+  const rockMat = lam('#9a5534');
+  const rockMat2 = lam('#7e4428');
   for (const pg of c.plugs || []) {
-    for (const i of [pg.i0, pg.i1]) {
-      const P = c.sP[i], Nn = c.sN[i];
-      const top = h.CANYON_RIM + 4;
-      const sh = new THREE.Shape();
-      sh.moveTo(-wallAt(i, 0) - 8, h.CANYON_FLOOR - 2);
-      sh.lineTo(wallAt(i, 0) + 8, h.CANYON_FLOOR - 2);
-      sh.lineTo(wallAt(i, top) + 8, top);
-      sh.lineTo(-wallAt(i, top) - 8, top);
-      sh.closePath();
-      const hole = new THREE.Path();
-      for (let a = 0; a <= 24; a++) {
-        const ang = (a / 24) * Math.PI * 2;
-        const rr = 1.04 + 0.06 * Math.sin(ang * 5 + i);
-        const hx = Math.cos(ang) * pg.w * rr, hy = P.y + Math.sin(ang) * pg.h * rr;
-        if (a) hole.lineTo(hx, hy);
-        else hole.moveTo(hx, hy);
-      }
-      sh.holes.push(hole);
-      const geo = new THREE.ShapeGeometry(sh, 6);
-      const pos = geo.attributes.position;
-      for (let v = 0; v < pos.count; v++) {
-        const lat = pos.getX(v), y = pos.getY(v);
-        const bump = Math.sin(lat * 0.3 + y * 0.2) * 1.5;
-        pos.setXYZ(v, P.x + Nn.x * lat + c.sT[i].x * bump, y, P.z + Nn.z * lat + c.sT[i].z * bump);
-      }
-      geo.computeVertexNormals();
-      g.add(new THREE.Mesh(geo, rockMat));
+    const i = pg.ic, P = c.sP[i];
+    const T = new THREE.Vector3(c.sT[i].x, 0, c.sT[i].z).normalize();
+    const Nn = new THREE.Vector3(-T.z, 0, T.x);
+    const frame = new THREE.Group();
+    frame.position.copy(P);
+    frame.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(Nn, new THREE.Vector3(0, 1, 0), T.clone().negate()));
+    g.add(frame);
+    // Bogen: Felsform mit ovalem Loch
+    const yTop = -pg.h - 2;
+    const sh = new THREE.Shape();
+    const outline = [[-pg.ow, yTop], [-pg.ow - 3, yTop + 14], [-pg.ow + 2, pg.top - 8], [-pg.ow + 10, pg.top], [-6, pg.top + 4], [8, pg.top + 1], [pg.ow - 6, pg.top - 2], [pg.ow + 2, pg.top - 12], [pg.ow - 1, yTop + 10], [pg.ow, yTop]];
+    sh.moveTo(outline[0][0], outline[0][1]);
+    for (const q of outline.slice(1)) sh.lineTo(q[0], q[1]);
+    sh.closePath();
+    const hole = new THREE.Path();
+    for (let a = 0; a <= 20; a++) {
+      const ang = (a / 20) * Math.PI * 2;
+      const rr = 1.03 + 0.05 * Math.sin(ang * 4);
+      const hx = Math.cos(ang) * pg.w * rr, hy = Math.sin(ang) * pg.h * rr;
+      if (a) hole.lineTo(hx, hy);
+      else hole.moveTo(hx, hy);
     }
-    // Innenwand des Lochs
-    const M = 24, verts = [], idx = [];
-    for (let i = pg.i0; i <= pg.i1; i++) {
-      const P = c.sP[i], Nn = c.sN[i];
-      for (let a = 0; a < M; a++) {
-        const ang = (a / M) * Math.PI * 2;
-        const rr = 1.04 + 0.06 * Math.sin(ang * 5 + (i === pg.i0 || i === pg.i1 ? i : i * 0.7)) + (i > pg.i0 && i < pg.i1 ? 0.08 * Math.sin(i * 1.3 + a) : 0);
-        const lat = Math.cos(ang) * pg.w * rr, y = P.y + Math.sin(ang) * pg.h * rr;
-        verts.push(P.x + Nn.x * lat, y, P.z + Nn.z * lat);
-      }
+    sh.holes.push(hole);
+    const depth = (pg.i1 - pg.i0) * 5 + 4;
+    const arch = new THREE.Mesh(new THREE.ExtrudeGeometry(sh, { depth, bevelEnabled: true, bevelSize: 1.5, bevelThickness: 1.5, bevelSegments: 1, curveSegments: 4 }).translate(0, 0, -depth / 2), rockMat);
+    frame.add(arch);
+    // Felsbrocken oben auf dem Bogen
+    for (let k = 0; k < 5; k++) {
+      const b = new THREE.Mesh(new THREE.DodecahedronGeometry(4 + r() * 4, 0), k % 2 ? rockMat : rockMat2);
+      b.position.set(-pg.ow + 8 + k * (pg.ow * 2 - 16) / 4, pg.top + 1 + r() * 2, (r() - 0.5) * depth * 0.6);
+      b.rotation.set(r() * 3, r() * 3, r() * 3);
+      frame.add(b);
     }
-    const rows = pg.i1 - pg.i0 + 1;
-    for (let k = 0; k < rows - 1; k++)
-      for (let a = 0; a < M; a++) {
-        const a2 = (a + 1) % M;
-        idx.push(k * M + a, (k + 1) * M + a, k * M + a2, (k + 1) * M + a, (k + 1) * M + a2, k * M + a2);
-      }
-    const tg = new THREE.BufferGeometry();
-    tg.setAttribute('position', new THREE.Float32BufferAttribute(verts, 3));
-    tg.setIndex(idx);
-    tg.computeVertexNormals();
-    g.add(new THREE.Mesh(tg, innerMat));
-    // Deckel oben auf dem Felsen
-    const cap = [];
-    for (let i = pg.i0; i <= pg.i1; i += 2) {
-      const P = c.sP[i], Nn = c.sN[i], w = wallAt(i, h.CANYON_RIM) + 8;
-      cap.push(P.x - Nn.x * w, h.CANYON_RIM + 4, P.z - Nn.z * w, P.x + Nn.x * w, h.CANYON_RIM + 4, P.z + Nn.z * w);
+    // Vorsprung: Platte aus der Wand, darunter fliesst der Fluss vorbei
+    const wall = wallAt(i, P.y + yTop) + 8;
+    const x0 = -pg.ow - 4, x1 = pg.side * wall;
+    const lx0 = Math.min(x0 * pg.side, x1) , lx1 = Math.max(x0 * pg.side, x1);
+    const len = depth + 30;
+    const slab = new THREE.Mesh(new THREE.BoxGeometry(lx1 - lx0, pg.thick, len, 4, 1, 3), rockMat2);
+    const sp = slab.geometry.attributes.position;
+    for (let v = 0; v < sp.count; v++) sp.setY(v, sp.getY(v) + Math.sin(sp.getX(v) * 0.4 + sp.getZ(v) * 0.3) * 1.2);
+    slab.geometry.computeVertexNormals();
+    slab.position.set((lx0 + lx1) / 2, yTop - pg.thick / 2, 0);
+    frame.add(slab);
+    // Felszapfen unter dem Vorsprung
+    for (let k = 0; k < 7; k++) {
+      const hgt = 5 + r() * 9;
+      const cone = new THREE.Mesh(new THREE.ConeGeometry(2 + r() * 2, hgt, 5).rotateX(Math.PI), rockMat2);
+      cone.position.set(lx0 + 4 + r() * (lx1 - lx0 - 8), yTop - pg.thick - hgt / 2 + 1, (r() - 0.5) * len * 0.8);
+      frame.add(cone);
     }
-    const ci = [];
-    for (let k = 0; k < cap.length / 6 - 1; k++) ci.push(k * 2, k * 2 + 1, k * 2 + 2, k * 2 + 1, k * 2 + 3, k * 2 + 2);
-    const cg = new THREE.BufferGeometry();
-    cg.setAttribute('position', new THREE.Float32BufferAttribute(cap, 3));
-    cg.setIndex(ci);
-    cg.computeVertexNormals();
-    g.add(new THREE.Mesh(cg, rockMat));
+    // Stuetzfels von der Wand schraeg unter die Platte
+    const strut = new THREE.Mesh(new THREE.CylinderGeometry(3, 9, Math.max(10, P.y + yTop - pg.thick - h.CANYON_FLOOR), 6), rockMat);
+    const sh2 = Math.max(10, P.y + yTop - pg.thick - h.CANYON_FLOOR);
+    strut.position.set(pg.side * (wall - 10), yTop - pg.thick - sh2 / 2, 0);
+    strut.rotation.z = pg.side * 0.25;
+    frame.add(strut);
   }
 
   // Wasserfaelle an den Waenden

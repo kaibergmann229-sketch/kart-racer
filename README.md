@@ -58,7 +58,7 @@ Mit Gleitfluegeln durch leuchtende Ringe am Himmel, fuer bis zu 4 Spieler im Spl
   - Kuestenflug: tief uebers Wasser, durch eine Schlucht quer durch die Insel, Slalom um Felsnadeln und durch Felsboegen (ca. 1:20)
   - Gipfelsturz: ueber den Gipfel, runter aufs Meer (ca. 1:35)
   - Lavahoehle: Tunnel und Hallen ueber einem Lavafluss, Lava beruehren bremst stark (ca. 55 s)
-  - Felsschlucht: enge, tiefe Schlucht mit Fluss, die Waende bremsen (ca. 55 s)
+  - Felsschlucht: enge, tiefe Schlucht mit Fluss, die Waende bremsen, ein Ring haengt in einem Felsbogen auf einem Vorsprung (ca. 65 s)
   - Weltall: schwarzer Himmel, um Planeten herum, durch einen Planetenring und ein Asteroidenfeld (ca. 85 s)
   - Gletscher: Polarnacht mit Polarlicht, durch zwei Eistunnel in Gletscherbergen und das Tor einer Eisburg (ca. 70 s)
   - Im Computer: winzig klein ueber das Motherboard, unter der Grafikkarte durch, zwischen dem Arbeitsspeicher (ca. 80 s)
@@ -72,7 +72,7 @@ Mit Gleitfluegeln durch leuchtende Ringe am Himmel, fuer bis zu 4 Spieler im Spl
   - Uhrwerk-Turm: in einem Uhrturm hoch und runter, durch drehende Zahnraeder, an schwingenden Pendeln vorbei
 - Strecke und Runden waehlt der Laptop oder das zuerst verbundene Handy (👑). Die anderen Handys sehen nur die Auswahl.
 - Grand Prix: In der Lobby oben rechts von "Einzelrennen" auf "Grand Prix" umschalten. Dann fliegt man 4 Strecken hintereinander (Himmels-Cup, Abenteuer-Cup, Welten-Cup oder Fantasie-Cup) und bekommt pro Rennen Punkte (10, 7, 5, 3).
-- Aufwinde (helle Saeulen aus einer Duese am Boden) tragen nach oben, Windkanaele (zwischen zwei Windmaschinen auf Masten) schieben nach vorne.
+- Schubzonen (wirbelnde Windlinien) schieben nach vorne. Aufwinde gibt es nur im Computer, sie kommen aus Gehaeuselueftern.
 - Look: Low-Poly mit dunklen Comic-Umrissen (zum Abschalten `?comic=0` an die Adresse haengen). Jede Welt hat ein eigenes Start- und Zieltor (z. B. Donut im Suessigkeitenland, Zwiebelring in der Kueche).
 - Die Strecken haben Haarnadelkurven, Schlenker und teils Kreuzungen auf verschiedenen Hoehen statt einfacher Kreise.
 - Musik: Jede Welt hat ihre eigene Musik (wird im Browser erzeugt). In der Lobby mit "Musik an/aus" schaltbar.
