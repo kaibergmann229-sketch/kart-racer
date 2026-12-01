@@ -219,10 +219,12 @@ function buildIceLife(c, h, g, upd) {
     fragmentShader: `
       uniform float uTime; varying vec2 vUv;
       void main() {
-        float band = 0.55 + 0.45 * sin(vUv.x * 60.0 + uTime * 0.8) * sin(vUv.x * 23.0 - uTime * 0.4);
-        float fade = smoothstep(0.0, 0.25, vUv.y) * (1.0 - smoothstep(0.45, 1.0, vUv.y)) * smoothstep(0.0, 0.1, vUv.x) * smoothstep(1.0, 0.9, vUv.x);
-        vec3 col = mix(vec3(0.2, 1.0, 0.6), vec3(0.7, 0.35, 1.0), vUv.y);
-        gl_FragColor = vec4(col, fade * band * 0.55);
+        float band = 0.6 + 0.4 * sin(vUv.x * 60.0 + uTime * 0.8) * sin(vUv.x * 23.0 - uTime * 0.4);
+        float rays = 0.65 + 0.35 * sin(vUv.x * 240.0 + sin(vUv.x * 9.0 + uTime) * 4.0);
+        float fade = smoothstep(0.0, 0.12, vUv.y) * (1.0 - smoothstep(0.35, 1.0, vUv.y)) * smoothstep(0.0, 0.1, vUv.x) * smoothstep(1.0, 0.9, vUv.x);
+        vec3 col = mix(vec3(0.15, 1.0, 0.55), vec3(0.75, 0.3, 1.0), smoothstep(0.15, 0.8, vUv.y));
+        col += vec3(0.6, 1.0, 0.8) * smoothstep(0.12, 0.0, abs(vUv.y - 0.08)) * 0.6;
+        gl_FragColor = vec4(col, fade * band * rays * 1.1);
       }`,
     transparent: true,
     depthWrite: false,
@@ -230,9 +232,9 @@ function buildIceLife(c, h, g, upd) {
     blending: THREE.AdditiveBlending,
     fog: false,
   });
-  for (const [x, z, ry] of [[0, -2600, 0], [-2300, 800, 1.2], [2200, 1200, -1.0]]) {
-    const a = new THREE.Mesh(new THREE.PlaneGeometry(3200, 700, 80, 4), auroraMat);
-    a.position.set(x, 900, z);
+  for (const [x, z, ry, y] of [[0, -2400, 0, 520], [-2200, 700, 1.2, 600], [2100, 1100, -1.0, 560], [600, -1500, 0.4, 750], [-1200, -1700, -0.5, 680], [400, 2300, 0.1, 620]]) {
+    const a = new THREE.Mesh(new THREE.PlaneGeometry(3600, 1100, 90, 4), auroraMat);
+    a.position.set(x, y + 550, z);
     a.rotation.y = ry;
     g.add(a);
   }
@@ -391,7 +393,7 @@ function buildCanyonLife(c, h, g, upd) {
     const i = Math.floor(r() * c.sP.length);
     const P = c.sP[i], N = c.sN[i];
     const side = r() < 0.5 ? -1 : 1;
-    const d = c.sW[i] * (0.45 + r() * 0.4);
+    const d = c.sW[i] * (0.58 + r() * 0.32);
     const cac = new THREE.Group();
     const ht = 5 + r() * 6;
     const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 1, ht, 7).translate(0, ht / 2, 0), cactusMat);
@@ -504,6 +506,7 @@ function buildCanyonLife(c, h, g, upd) {
   });
   const foamMat = new THREE.MeshLambertMaterial({ color: '#ffffff', transparent: true, opacity: 0.75 });
   const foams = [];
+  const streamMat = new THREE.MeshPhongMaterial({ color: '#4ab0d0', shininess: 90, transparent: true, opacity: 0.9 });
   for (let k = 0, tries = 0; k < 6 && tries < 200; tries++) {
     const i = Math.floor(r() * c.sP.length);
     if (avoid(i)) continue;
@@ -516,7 +519,7 @@ function buildCanyonLife(c, h, g, upd) {
       const lat = side * (wallAt(i, y) - 0.6);
       for (const e of [-1, 1]) {
         verts.push(P.x + Nn.x * lat + T.x * half * e, y, P.z + Nn.z * lat + T.z * half * e);
-        uvs.push(e < 0 ? 0 : 1, sIdx / steps);
+        uvs.push(e < 0 ? 0 : 1, 1 - sIdx / steps);
       }
     }
     for (let sIdx = 0; sIdx < steps; sIdx++) {
@@ -534,6 +537,16 @@ function buildCanyonLife(c, h, g, upd) {
       m.position.set(P.x + Nn.x * lat + T.x * (r() - 0.5) * half * 1.6, h.CANYON_FLOOR + 1, P.z + Nn.z * lat + T.z * (r() - 0.5) * half * 1.6);
       g.add(m);
       foams.push({ m, ph: r() * 6 });
+    }
+    // Bach vom Wasserfall bis zum Fluss
+    {
+      const w0 = wallAt(i, 0), w1 = c.sW[i] * 0.35;
+      const sg = new THREE.PlaneGeometry(w0 - w1, half * 1.4).rotateX(-Math.PI / 2);
+      const st = new THREE.Mesh(sg, streamMat);
+      const mid = side * (w0 + w1) / 2;
+      st.position.set(P.x + Nn.x * mid, h.CANYON_FLOOR + 0.4, P.z + Nn.z * mid);
+      st.rotation.y = Math.atan2(-Nn.z, Nn.x);
+      g.add(st);
     }
     k++;
   }

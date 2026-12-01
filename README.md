@@ -60,7 +60,7 @@ Mit Gleitfluegeln durch leuchtende Ringe am Himmel, fuer bis zu 4 Spieler im Spl
   - Lavahoehle: Tunnel und Hallen ueber einem Lavafluss, Lava beruehren bremst stark (ca. 55 s)
   - Felsschlucht: enge, tiefe Schlucht mit Fluss, die Waende bremsen (ca. 55 s)
   - Weltall: schwarzer Himmel, um Planeten herum, durch einen Planetenring und ein Asteroidenfeld (ca. 85 s)
-  - Gletscher: um einen Eisberg herum, durch zwei Eistunnel und das Tor einer Eisburg (ca. 70 s)
+  - Gletscher: Polarnacht mit Polarlicht, durch zwei Eistunnel in Gletscherbergen und das Tor einer Eisburg (ca. 70 s)
   - Im Computer: winzig klein ueber das Motherboard, unter der Grafikkarte durch, zwischen dem Arbeitsspeicher (ca. 80 s)
   - Dschungel-Tempel: durch Tempeltore, zwischen Riesenbaeumen, an Wasserfaellen vorbei
   - Pyramiden: quer durch die grosse Stufenpyramide, Sandsturm, Oase mit Palmen
@@ -72,7 +72,9 @@ Mit Gleitfluegeln durch leuchtende Ringe am Himmel, fuer bis zu 4 Spieler im Spl
   - Uhrwerk-Turm: in einem Uhrturm hoch und runter, durch drehende Zahnraeder, an schwingenden Pendeln vorbei
 - Strecke und Runden waehlt der Laptop oder das zuerst verbundene Handy (👑). Die anderen Handys sehen nur die Auswahl.
 - Grand Prix: In der Lobby oben rechts von "Einzelrennen" auf "Grand Prix" umschalten. Dann fliegt man 4 Strecken hintereinander (Himmels-Cup, Abenteuer-Cup, Welten-Cup oder Fantasie-Cup) und bekommt pro Rennen Punkte (10, 7, 5, 3).
-- Aufwinde (helle Saeulen) tragen nach oben, Windkanaele (leuchtende Roehren) schieben nach vorne.
+- Aufwinde (helle Saeulen aus einer Duese am Boden) tragen nach oben, Windkanaele (zwischen zwei Windmaschinen auf Masten) schieben nach vorne.
+- Look: Low-Poly mit dunklen Comic-Umrissen (zum Abschalten `?comic=0` an die Adresse haengen). Jede Welt hat ein eigenes Start- und Zieltor (z. B. Donut im Suessigkeitenland, Zwiebelring in der Kueche).
+- Die Strecken haben Haarnadelkurven, Schlenker und teils Kreuzungen auf verschiedenen Hoehen statt einfacher Kreise.
 - Musik: Jede Welt hat ihre eigene Musik (wird im Browser erzeugt). In der Lobby mit "Musik an/aus" schaltbar.
 - Flieger bemalen: Am Handy in der Lobby auf "Flieger bemalen" tippen, mit dem Finger auf die Fluegel malen, "Fertig". Das Bild merkt sich das Handy.
 - Ring-Hilfe (Lobby, am Anfang an): groessere Ringe, und kurz vor einem Ring lenkt das Spiel sanft in die Mitte. Fuer Profis ausschalten.

@@ -3,6 +3,8 @@ import * as THREE from './three.module.min.js';
 import { buildWorld, COURSES } from './world.js';
 import { makeGlider, animateGlider } from './glider.js';
 import { layoutWinds, applyWinds, buildWinds } from './winds.js';
+import { createComic } from './comic.js';
+import { buildGate } from './gates.js';
 import { createMusic } from './music.js';
 const music = createMusic();
 let musicOn = localStorage.getItem('flight.music') !== '0';
@@ -32,6 +34,8 @@ const glCanvas = document.getElementById('gl');
 const hud = document.getElementById('hud');
 const hctx = hud.getContext('2d');
 const renderer = new THREE.WebGLRenderer({ canvas: glCanvas, antialias: true });
+const comic = createComic();
+if (new URLSearchParams(location.search).get('comic') === '0') comic.on = false;
 renderer.setScissorTest(true);
 const scene = new THREE.Scene();
 const world = buildWorld(scene);
@@ -293,8 +297,17 @@ const windGroups = {};
 function loadCourse() {
   course = COURSES[S.courseIdx];
   world.setEnv(course);
+  comic.setEnv(course.env);
   if (!windGroups[course.id]) {
-    windGroups[course.id] = buildWinds(course);
+    const gf = world.groundFor(course) || (course.env === 'space' ? null : () => 0);
+    windGroups[course.id] = buildWinds(course, gf);
+    const gate = buildGate(course, gf);
+    windGroups[course.id].add(gate);
+    const wu = windGroups[course.id].userData.update;
+    windGroups[course.id].userData.update = (t) => {
+      wu(t);
+      gate.userData.update(t);
+    };
     scene.add(windGroups[course.id]);
   }
   for (const [id, g] of Object.entries(windGroups)) g.visible = id === course.id;
@@ -1372,6 +1385,7 @@ function render(dt, t) {
     renderer.setViewport(0, 0, W, H);
     renderer.setScissor(0, 0, W, H);
     renderer.render(scene, lobbyCam);
+    comic.render(renderer, scene, lobbyCam);
     return;
   }
   const vps = viewports(kites.length);
@@ -1389,6 +1403,7 @@ function render(dt, t) {
     renderer.setViewport(x, H - y - h, w, h);
     renderer.setScissor(x, H - y - h, w, h);
     renderer.render(scene, k.cam);
+    comic.render(renderer, scene, k.cam);
     drawHud(k, x, y, w, h, t);
     const mr = Math.max(42, Math.min(80, Math.min(w, h) * 0.13));
     drawMinimap(x + w - mr - 14, y + h - mr - 14, mr);
@@ -1948,7 +1963,7 @@ const Lobby = {
 function drawPreview(cv, co) {
   const c = cv.getContext('2d');
   const g = c.createLinearGradient(0, 0, 0, cv.height);
-  const bgc = { islands: ['#4f8fd6', '#2a6aa0'], cave: ['#3a1a10', '#140806'], canyon: ['#d8a070', '#a86038'], space: ['#05050c', '#000000'], ice: ['#a9d2f0', '#5d8fbf'], pc: ['#163a26', '#0b1a12'], jungle: ['#3f8f3a', '#1f5a2a'], desert: ['#f0d090', '#c89a50'], city: ['#1a2050', '#05060f'], ocean: ['#1a6a8a', '#0a2a40'], storm: ['#4a5060', '#1c2028'], kitchen: ['#f0e0c0', '#b89870'], candy: ['#ffb0dc', '#ff7ab8'], clock: ['#8a6a3a', '#3a2a14'] }[co.env] || ['#445', '#223'];
+  const bgc = { islands: ['#4f8fd6', '#2a6aa0'], cave: ['#3a1a10', '#140806'], canyon: ['#d8a070', '#a86038'], space: ['#05050c', '#000000'], ice: ['#1a2a5a', '#0a1430'], pc: ['#163a26', '#0b1a12'], jungle: ['#3f8f3a', '#1f5a2a'], desert: ['#f0d090', '#c89a50'], city: ['#1a2050', '#05060f'], ocean: ['#1a6a8a', '#0a2a40'], storm: ['#4a5060', '#1c2028'], kitchen: ['#f0e0c0', '#b89870'], candy: ['#ffb0dc', '#ff7ab8'], clock: ['#8a6a3a', '#3a2a14'] }[co.env] || ['#445', '#223'];
   g.addColorStop(0, bgc[0]);
   g.addColorStop(1, bgc[1]);
   c.fillStyle = g;
@@ -2099,4 +2114,4 @@ loadCourse();
 Lobby.render();
 Lobby.updateJoin();
 requestAnimationFrame(frame);
-window.__flight = { music, S, COURSES, world, startRace, addPlayer, input, step, DT, useItem, effects, leaderPadId, ghostOf, boardOf, onPhoneMessage, finishRace };
+window.__flight = { comic, scene, music, S, COURSES, world, startRace, addPlayer, input, step, DT, useItem, effects, leaderPadId, ghostOf, boardOf, onPhoneMessage, finishRace };

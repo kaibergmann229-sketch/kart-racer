@@ -112,11 +112,13 @@ export const COURSES = [
     diff: 1,
     rings: 18,
     boost: 9,
-    scale: SCALE,
+    scale: 0.6,
     items: [{ after: 4, side: 1, off: 110, up: -40 }, { after: 12, side: -1, off: 100, up: 35 }],
     pts: [
-      [0, 120, -780], [520, 100, -620], [820, 135, -160], [900, 85, 300], [640, 140, 720],
-      [160, 95, 860], [-360, 70, 820], [-780, 115, 500], [-900, 90, 0], [-720, 135, -420], [-390, 105, -740],
+      [0, 120, -780], [520, 100, -620], [700, 95, -250], [1150, 80, -330], [1300, 100, 50],
+      [1000, 125, 260], [640, 140, 720], [160, 95, 860], [-80, 80, 560], [-420, 90, 600],
+      [-780, 115, 500], [-900, 90, 0], [-1250, 100, -250], [-1100, 120, -650], [-720, 135, -420],
+      [-390, 105, -740],
     ],
   },
   {
@@ -164,9 +166,9 @@ export const COURSES = [
     scale: 1,
     items: [{ after: 3, side: 1, low: true }, { after: 9, side: -1, low: true }, { after: 15, side: 1, low: false }],
     pts: [
-      [0, 29, 0, 42, 40], [260, 14, -90, 22, 18], [520, 19, -40, 30, 26], [660, 33, 200, 58, 46],
-      [500, 13, 420, 20, 17], [230, 26, 400, 38, 36], [0, 15, 560, 26, 20], [-280, 30, 500, 52, 42],
-      [-440, 13, 260, 20, 17], [-340, 26, 40, 38, 36], [-160, 15, -120, 24, 20],
+      [0, 29, 0, 46, 43], [213, 14, -74, 28, 23], [426, 19, -33, 34, 29], [459, 22, -246, 28, 23], [672, 30, -295, 44, 37],
+      [738, 33, -66, 62, 49], [574, 20, 123, 28, 23], [410, 13, 344, 28, 23], [189, 26, 328, 42, 39], [49, 18, 508, 30, 23],
+      [-230, 30, 459, 56, 45], [-213, 15, 246, 28, 23], [-426, 13, 148, 28, 23], [-459, 26, -66, 42, 39], [-230, 15, -164, 28, 23],
     ],
   },
   {
@@ -181,9 +183,9 @@ export const COURSES = [
     items: [{ after: 4, side: 1, low: true }, { after: 13, side: -1, low: true }],
     plug: 9, // Felsdurchgang zwischen Ring 9 und 10
     pts: [
-      [0, 50, 0, 20], [350, 40, -80, 17], [650, 60, 40, 24], [830, 75, 320, 18], [700, 45, 610, 16],
-      [400, 35, 710, 22], [150, 60, 560, 17], [-100, 85, 660, 25], [-400, 50, 610, 16],
-      [-610, 40, 350, 20], [-560, 65, 60, 17], [-300, 45, -80, 19],
+      [0, 50, 0, 23], [287, 40, -66, 20], [492, 60, -246, 25], [697, 70, -148, 21], [681, 75, 98, 23],
+      [508, 50, 246, 20], [656, 45, 459, 19], [451, 35, 623, 25], [205, 60, 492, 20], [0, 85, 623, 28],
+      [-246, 50, 574, 19], [-369, 40, 369, 23], [-205, 55, 205, 21], [-459, 65, 49, 20], [-246, 45, -98, 22],
     ],
   },
   {
@@ -213,11 +215,12 @@ export const COURSES = [
     boost: 10,
     scale: 1,
     tunnels: [[2, 4], [13, 15]],
-    castle: 8,
+    castle: 17,
     items: [{ after: 5, side: 1, off: 80, up: 15 }, { after: 18, side: -1, off: 85, up: 20 }],
     pts: [
-      [-650, 70, -250], [-280, 45, -620], [180, 35, -660], [560, 55, -430], [760, 90, -60], [720, 60, 340],
-      [420, 30, 600], [20, 35, 680], [-380, 70, 580], [-700, 120, 330], [-860, 95, 30],
+      [-572, 70, -220], [-246, 45, -546], [158, 35, -581], [493, 55, -378], [792, 80, -493],
+      [1012, 90, -220], [792, 70, -44], [669, 90, 132], [634, 60, 299], [370, 30, 528],
+      [18, 35, 598], [-334, 70, 510], [-616, 120, 290], [-757, 95, 26],
     ],
   },
   {
@@ -246,8 +249,9 @@ export const COURSES = [
     scale: 1,
     items: [{ after: 4, side: 1, off: 70, up: 20 }, { after: 16, side: -1, off: 70, up: 25 }],
     pts: [
-      [-650, 70, -150], [-420, 60, -480], [-60, 85, -600], [320, 100, -470], [620, 75, -180],
-      [660, 65, 200], [420, 80, 500], [40, 95, 620], [-330, 75, 520], [-620, 90, 250],
+      [-520, 70, -120], [-336, 60, -384], [-48, 85, -480], [120, 70, -280], [320, 90, -480],
+      [544, 75, -336], [496, 75, -144], [280, 80, 40], [528, 65, 200], [336, 80, 400],
+      [32, 95, 496], [-120, 80, 304], [-264, 75, 480], [-496, 90, 200],
     ],
   },
   {
@@ -261,8 +265,10 @@ export const COURSES = [
     scale: 1,
     items: [{ after: 7, side: 1, off: 80, up: 30 }, { after: 15, side: -1, off: 80, up: 25 }],
     pts: [
-      [-520, 40, 0], [-260, 40, 0], [0, 40, 0], [260, 40, 0], [520, 40, 0],
-      [800, 70, -250], [650, 110, -650], [150, 90, -850], [-450, 70, -750], [-850, 60, -400],
+      [-406, 40, 0], [-203, 40, 0], [0, 40, 0], [203, 40, 0], [406, 40, 0],
+      [624, 70, -156], [546, 90, -390], [312, 70, -351], [195, 90, -585], [468, 110, -741],
+      [117, 90, -819], [-234, 80, -663], [-156, 60, -429], [-429, 70, -390], [-663, 60, -312],
+      [-624, 50, -94],
     ],
   },
   {
@@ -276,8 +282,9 @@ export const COURSES = [
     scale: 1,
     items: [{ after: 5, side: 1, off: 50, up: 30 }, { after: 14, side: -1, off: 50, up: 30 }],
     pts: [
-      [-700, 80, -100], [-450, 60, -450], [-100, 120, -560], [200, 90, -350], [300, 60, 0],
-      [600, 100, 200], [500, 140, 550], [100, 90, 650], [-200, 60, 380], [-450, 110, 250],
+      [-630, 80, -90], [-405, 60, -405], [-90, 120, -504], [180, 90, -315], [0, 70, -135],
+      [270, 60, 0], [540, 100, 180], [315, 120, 315], [450, 140, 495], [90, 90, 585],
+      [-180, 60, 342], [-135, 100, 135], [-405, 110, 225], [-675, 90, 135],
     ],
   },
   {
@@ -291,8 +298,9 @@ export const COURSES = [
     scale: 1,
     items: [{ after: 6, side: 1, off: 60, up: 20 }, { after: 15, side: -1, off: 60, up: -20 }],
     pts: [
-      [0, 60, -460], [0, 60, -230], [0, 60, 0], [0, 60, 230], [0, 60, 460],
-      [300, 110, 750], [750, 150, 600], [900, 90, 100], [750, 70, -500], [300, 100, -800],
+      [0, 60, -350], [0, 60, -175], [0, 60, 0], [0, 60, 175], [0, 60, 350],
+      [228, 110, 570], [456, 90, 342], [646, 150, 532], [760, 90, 228], [532, 70, 114],
+      [684, 70, -152], [570, 70, -380], [342, 100, -266], [228, 100, -608],
     ],
   },
   {
@@ -306,8 +314,9 @@ export const COURSES = [
     scale: 1,
     items: [{ after: 4, side: 1, off: 60, up: 20 }, { after: 15, side: -1, off: 60, up: 20 }],
     pts: [
-      [-650, 120, 0], [-450, 150, -450], [0, 180, -620], [450, 140, -470], [640, 110, 0],
-      [420, 90, 300], [150, 120, 230], [-120, 150, 260], [-320, 170, 520], [-680, 140, 380],
+      [-598, 120, 0], [-414, 150, -414], [-138, 170, -414], [0, 180, -598], [276, 150, -552],
+      [414, 140, -368], [644, 120, -230], [589, 110, 0], [386, 90, 276], [230, 110, 92],
+      [138, 120, 230], [-110, 150, 239], [-184, 160, 460], [-414, 170, 552], [-626, 140, 350],
     ],
   },
   {
@@ -322,7 +331,8 @@ export const COURSES = [
     items: [{ after: 6, side: 1, off: 50, up: 20 }, { after: 15, side: -1, off: 50, up: 30 }],
     pts: [
       [-700, 420, -380], [-330, 440, -540], [0, 440, -590], [330, 420, -520], [700, 300, -150],
-      [600, 170, 300], [250, 70, 160], [-250, 70, 160], [-600, 170, 380], [-850, 330, 50],
+      [600, 170, 300], [250, 70, 160], [-250, 70, 160], [-480, 160, 360], [-200, 320, 470],
+      [120, 390, 380], [60, 400, 230], [-300, 380, 60],
     ],
   },
   {
@@ -336,8 +346,9 @@ export const COURSES = [
     scale: 1,
     items: [{ after: 5, side: 1, off: 60, up: 20 }, { after: 16, side: -1, off: 60, up: 20 }],
     pts: [
-      [-600, 80, -200], [-350, 120, -550], [50, 150, -620], [450, 110, -450], [650, 70, -100],
-      [600, 100, 300], [300, 140, 560], [-100, 90, 600], [-450, 70, 450], [-680, 110, 150],
+      [-444, 80, -148], [-259, 120, -407], [37, 150, -459], [222, 100, -259], [407, 120, -407],
+      [518, 80, -185], [333, 60, -37], [481, 90, 185], [296, 120, 333], [222, 140, 518],
+      [-74, 90, 444], [-148, 70, 222], [-333, 90, 333], [-518, 110, 111],
     ],
   },
   {
@@ -351,8 +362,9 @@ export const COURSES = [
     scale: 1,
     items: [{ after: 6, side: 1, off: 40, up: 20 }, { after: 14, side: -1, off: 40, up: 20 }],
     pts: [
-      [-460, 150, -420], [0, 200, -530], [430, 270, -430], [540, 360, 0], [430, 460, 430],
-      [0, 540, 530], [-430, 580, 420], [-550, 450, 0], [-530, 300, -260],
+      [-460, 150, -420], [0, 200, -530], [250, 240, -250], [430, 270, -430], [560, 330, -150],
+      [300, 380, 50], [540, 420, 250], [430, 460, 430], [150, 500, 300], [0, 540, 530],
+      [-430, 580, 420], [-300, 560, 150], [-560, 470, -30], [-520, 320, -280],
     ],
   },
 ];
@@ -708,13 +720,14 @@ function makeSky() {
       sun: { value: new THREE.Vector3(0.45, 0.55, -0.7).normalize() },
       zen: { value: new THREE.Color(0.23, 0.52, 0.92) },
       hor: { value: new THREE.Color(0.78, 0.89, 0.98) },
+      sunC: { value: new THREE.Color(1.0, 0.9, 0.7) },
     },
     vertexShader: 'varying vec3 vDir; void main(){ vDir = normalize(position); vec4 p = modelViewMatrix * vec4(position,1.0); gl_Position = projectionMatrix * p; gl_Position.z = gl_Position.w; }',
     fragmentShader:
-      'uniform vec3 sun; uniform vec3 zen; uniform vec3 hor; varying vec3 vDir; void main(){ float h = clamp(vDir.y, -0.2, 1.0);' +
+      'uniform vec3 sun; uniform vec3 zen; uniform vec3 hor; uniform vec3 sunC; varying vec3 vDir; void main(){ float h = clamp(vDir.y, -0.2, 1.0);' +
       ' vec3 c = mix(hor, zen, pow(max(h,0.0), 0.55));' +
       ' if (h < 0.0) c = mix(hor, hor*0.75, -h*5.0);' +
-      ' float s = max(dot(normalize(vDir), sun), 0.0); c += vec3(1.0,0.9,0.7) * (pow(s, 900.0) * 2.0 + pow(s, 12.0) * 0.25);' +
+      ' float s = max(dot(normalize(vDir), sun), 0.0); c += sunC * (pow(s, 900.0) * 2.0 + pow(s, 12.0) * 0.25);' +
       ' gl_FragColor = vec4(c, 1.0); }',
   });
   const sky = new THREE.Mesh(new THREE.SphereGeometry(9000, 32, 16), skyMat);
@@ -1143,7 +1156,7 @@ export function buildWorld(scene) {
     // Fluss am Boden
     const rpos = [], ridx = [];
     for (let i = 0; i < N; i++) {
-      const P = c.sP[i], Nr = c.sN[i], w = c.sW[i] + 6;
+      const P = c.sP[i], Nr = c.sN[i], w = c.sW[i] * 0.4;
       rpos.push(P.x - Nr.x * w, CANYON_FLOOR + 0.3, P.z - Nr.z * w, P.x + Nr.x * w, CANYON_FLOOR + 0.3, P.z + Nr.z * w);
     }
     for (let i = 0; i < N; i++) {
@@ -1298,6 +1311,73 @@ export function buildWorld(scene) {
     geo.computeVertexNormals();
     return new THREE.Mesh(geo, mat);
   }
+  // Gletscher-Berg um einen Tunnel: aussen ein Eisberg bis zum Boden, vorne und hinten eine Wand mit Tunnelloch
+  function glacierMesh(c, i0, i1, w, h, ground, mat) {
+    const N = c.sP.length;
+    const M = 24;
+    const cnt = i1 - i0 + 1;
+    const pos = [], idx = [], cols = [];
+    const snow = new THREE.Color('#f4f9ff'), blue = new THREE.Color('#a8d8f4'), rockC = new THREE.Color('#8a9aa8');
+    const inner = (k, j) => {
+      const i = (i0 + k + N) % N;
+      const P = c.sP[i], Nr = c.sN[i];
+      const a = (j / M) * Math.PI * 2;
+      const r = 1.06 + 0.3 * noise(i / 5, j * 0.9);
+      const lat = Math.cos(a) * w * r, dy = Math.sin(a) * h * r;
+      return [P.x + Nr.x * lat, P.y + dy, P.z + Nr.z * lat];
+    };
+    const outer = (k, j) => {
+      const i = (i0 + k + N) % N;
+      const P = c.sP[i], Nr = c.sN[i];
+      const a = (j / M) * Math.PI * 2;
+      const nz = noise(i / 7 + 9, j * 0.7);
+      const lat = Math.cos(a) * w * (2.4 + nz * 0.8);
+      let y;
+      const mid = Math.sin((Math.PI * k) / Math.max(1, cnt - 1));
+      if (Math.sin(a) >= 0) y = P.y + Math.pow(Math.sin(a), 0.7) * h * (1.9 + mid * 1.6 + nz * 0.9);
+      else {
+        const gx = P.x + Nr.x * lat, gz = P.z + Nr.z * lat;
+        y = Math.min(P.y - h * 1.2, ground(gx, gz) - 6);
+      }
+      return [P.x + Nr.x * lat, y, P.z + Nr.z * lat];
+    };
+    const push = (v, col) => {
+      pos.push(v[0], v[1], v[2]);
+      cols.push(col.r, col.g, col.b);
+      return pos.length / 3 - 1;
+    };
+    // Aussenhaut
+    const base = pos.length / 3;
+    for (let k = 0; k < cnt; k++)
+      for (let j = 0; j < M; j++) {
+        const v = outer(k, j);
+        const q = noise(k * 0.37 + 3, j * 0.61);
+        push(v, q > 0.62 ? blue : q < 0.25 ? rockC : snow);
+      }
+    for (let k = 0; k < cnt - 1; k++)
+      for (let j = 0; j < M; j++) {
+        const j2 = (j + 1) % M;
+        const a0 = base + k * M + j, b0 = base + (k + 1) * M + j, c0 = base + (k + 1) * M + j2, d0 = base + k * M + j2;
+        idx.push(a0, d0, b0, b0, d0, c0);
+      }
+    // Stirnwaende mit Loch
+    for (const k of [0, cnt - 1]) {
+      const bi = pos.length / 3;
+      for (let j = 0; j < M; j++) push(inner(k, j), blue);
+      for (let j = 0; j < M; j++) push(outer(k, j), snow);
+      for (let j = 0; j < M; j++) {
+        const j2 = (j + 1) % M;
+        idx.push(bi + j, bi + M + j, bi + j2, bi + j2, bi + M + j, bi + M + j2);
+      }
+    }
+    let geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    geo.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3));
+    geo.setIndex(idx);
+    geo = geo.toNonIndexed();
+    geo.computeVertexNormals();
+    return new THREE.Mesh(geo, mat);
+  }
   function buildIce(c) {
     const g = new THREE.Group();
     const snow = new THREE.Color('#f4f8fc'), ice = new THREE.Color('#9fd3ee'), rock = new THREE.Color('#5d6670'), shore = new THREE.Color('#dbeaf3');
@@ -1309,14 +1389,44 @@ export function buildWorld(scene) {
         else out.copy(snow);
       })
     );
-    const sea = new THREE.Mesh(new THREE.PlaneGeometry(30000, 30000).rotateX(-Math.PI / 2), new THREE.MeshPhongMaterial({ color: '#cfe6f3', shininess: 120, specular: '#ffffff' }));
+    const sea = new THREE.Mesh(new THREE.PlaneGeometry(30000, 30000).rotateX(-Math.PI / 2), new THREE.MeshPhongMaterial({ color: '#1e3450', shininess: 140, specular: '#9ab8ff' }));
     g.add(sea);
-    g.add(new THREE.HemisphereLight('#e8f4ff', '#8aa8c0', 1.5));
-    const sun = new THREE.DirectionalLight('#fff8f0', 1.8);
-    sun.position.set(600, 400, 500);
+    g.add(new THREE.HemisphereLight('#7a98d0', '#1a2a48', 1.15));
+    const moonDir = new THREE.Vector3(0.45, 0.55, -0.7).normalize();
+    const sun = new THREE.DirectionalLight('#c8d8ff', 1.1);
+    sun.position.copy(moonDir).multiplyScalar(800);
     g.add(sun);
+    const auroraLight = new THREE.DirectionalLight('#5affb0', 0.35);
+    auroraLight.position.set(0, 600, -900);
+    g.add(auroraLight);
+    // Mond und Sterne
+    const moon = new THREE.Mesh(new THREE.IcosahedronGeometry(220, 1), new THREE.MeshBasicMaterial({ color: '#eef3ff', fog: false }));
+    moon.position.copy(moonDir).multiplyScalar(6500);
+    g.add(moon);
+    {
+      const n = 2500, sp = new Float32Array(n * 3);
+      let q = 0;
+      while (q < n) {
+        const v = new THREE.Vector3(Math.random() * 2 - 1, Math.random(), Math.random() * 2 - 1);
+        if (v.lengthSq() > 1 || v.y < 0.05) continue;
+        v.normalize().multiplyScalar(7000);
+        sp[q * 3] = v.x;
+        sp[q * 3 + 1] = v.y;
+        sp[q * 3 + 2] = v.z;
+        q++;
+      }
+      const sg = new THREE.BufferGeometry();
+      sg.setAttribute('position', new THREE.BufferAttribute(sp, 3));
+      const stars = new THREE.Points(sg, new THREE.PointsMaterial({ color: '#ffffff', size: 2, sizeAttenuation: false, fog: false }));
+      stars.frustumCulled = false;
+      g.add(stars);
+    }
     const iceMat = new THREE.MeshPhongMaterial({ color: '#bfe8ff', emissive: '#28506a', shininess: 100, specular: '#ffffff', flatShading: true, side: THREE.DoubleSide });
-    for (const t of c.col.tunnels) g.add(tubeMesh(c, t.i0, t.i1, t.w, t.h, iceMat));
+    const glacierMat = new THREE.MeshPhongMaterial({ vertexColors: true, emissive: '#1a3048', shininess: 60, flatShading: true, side: THREE.DoubleSide });
+    for (const t of c.col.tunnels) {
+      g.add(tubeMesh(c, t.i0, t.i1, t.w, t.h, iceMat));
+      g.add(glacierMesh(c, t.i0, t.i1, t.w, t.h, iceGround, glacierMat));
+    }
     // Eisburg
     const castleMat = new THREE.MeshPhongMaterial({ color: '#d8f0ff', emissive: '#2a4a60', shininess: 80, flatShading: true });
     const roofMat = new THREE.MeshPhongMaterial({ color: '#7fc4ef', emissive: '#1a3a55', shininess: 120, flatShading: true });
@@ -1568,6 +1678,7 @@ export function buildWorld(scene) {
   const built = {};
   const life = {};
   function setEnv(c) {
+    sky.material.uniforms.sunC.value.setRGB(1.0, 0.9, 0.7);
     if (c.env === 'cave' || c.env === 'canyon') {
       if (!built[c.id]) {
         built[c.id] = c.env === 'cave' ? buildCave(c) : buildCanyon(c);
@@ -1624,10 +1735,12 @@ export function buildWorld(scene) {
       sky.visible = false;
       scene.background = new THREE.Color('#000000');
     } else if (c.env === 'ice') {
-      scene.fog = new THREE.Fog('#e3eef7', 400, 3000);
+      // Polarnacht
+      scene.fog = new THREE.Fog('#0e1a30', 350, 2600);
       sky.visible = true;
-      sky.material.uniforms.zen.value.set('#7fb2e0');
-      sky.material.uniforms.hor.value.set('#e8f3fb');
+      sky.material.uniforms.zen.value.set('#040820');
+      sky.material.uniforms.hor.value.set('#1a3052');
+      sky.material.uniforms.sunC.value.setRGB(0.25, 0.3, 0.45);
       scene.background = null;
     } else if (c.env === 'pc') {
       scene.fog = new THREE.Fog('#0b0e18', 700, 2600);
@@ -1737,7 +1850,16 @@ export function buildWorld(scene) {
         const dx = k.pos.x - P.x, dz = k.pos.z - P.z;
         const lat = dx * Nr.x + dz * Nr.z, dy = k.pos.y - P.y;
         const e = Math.sqrt((lat / tu.w) ** 2 + (dy / tu.h) ** 2);
-        if (e > 0.9 && e < 1.6) {
+        const e2 = Math.sqrt((lat / (tu.w * 2.4)) ** 2 + (Math.max(0, dy) / (tu.h * 3.0)) ** 2);
+        if (c.env === 'ice' && e >= 1.25 && e2 < 1) {
+          // aussen gegen den Gletscherberg: nach aussen schieben
+          const f = 1.02 / Math.max(e2, 0.05);
+          const nl = lat * f;
+          k.pos.x += Nr.x * (nl - lat);
+          k.pos.z += Nr.z * (nl - lat);
+          if (dy > 0) k.pos.y = P.y + dy * f;
+          hit = 'wall';
+        } else if (e > 0.9 && e < 1.6) {
           const target = e < 1.25 ? 0.9 : 1.6;
           const f = target / e;
           const nl = lat * f, ny = dy * f;

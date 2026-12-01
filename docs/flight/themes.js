@@ -518,9 +518,9 @@ function layoutCity(c) {
       const center = Math.max(0, 1 - Math.hypot(cx, cz) / 1400);
       let ht = 30 + r() * 140 + center * 220 * r();
       const np = nearPath(c, cx, cz);
-      const reach = Math.hypot(hw, hd) + 20;
+      const reach = Math.hypot(hw, hd) + 45;
       if (np.d < reach) {
-        if (np.d < Math.max(hw, hd) + 6) continue;
+        if (np.d < Math.hypot(hw, hd) + 18) continue;
         ht = Math.min(ht, np.p.y - 22);
         if (ht < 12) continue;
       }
